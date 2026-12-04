@@ -9,7 +9,35 @@ source "$SCRIPT_DIR/lib.sh"
 cp /usr/share/OVMF/OVMF_VARS_4M.fd ./ovmf_vars.fd
 
 QEMU_PID=""
-trap 'if [ -n "$QEMU_PID" ]; then kill "$QEMU_PID" 2>/dev/null || true; fi' EXIT
+PASS_FILE=""
+cleanup() {
+  if [ -n "$PASS_FILE" ]; then rm -f "$PASS_FILE"; fi
+  if [ -n "$QEMU_PID" ]; then kill "$QEMU_PID" 2>/dev/null || true; fi
+}
+trap cleanup EXIT
+
+PROVISION_ARGS=(
+  --target ./disk-test.raw
+  --ssh-key /tmp/ci_id_ed25519.pub
+)
+if [ "${SSH_VAR_LUKS:-false}" = "true" ]; then
+  PASS_FILE=$(mktemp /tmp/ci-luks-pass.XXXXXX)
+  chmod 0600 "$PASS_FILE"
+  printf '%s' "$LUKS_PASSPHRASE" > "$PASS_FILE"
+  PROVISION_ARGS+=(--luks-passphrase-file "$PASS_FILE")
+else
+  PROVISION_ARGS+=(--no-luks)
+fi
+
+PROVISION_BIN="$SCRIPT_DIR/../target/release/iota-provision"
+if [ ! -x "$PROVISION_BIN" ]; then
+  cargo build --release --manifest-path "$SCRIPT_DIR/../Cargo.toml" -p iota-provision
+fi
+sudo "$PROVISION_BIN" "${PROVISION_ARGS[@]}"
+if [ -n "$PASS_FILE" ]; then
+  rm -f "$PASS_FILE"
+  PASS_FILE=""
+fi
 
 start_qemu /tmp/serial-boot1.log /tmp/serial-boot1.sock -no-reboot
 
@@ -25,13 +53,8 @@ if ! wait_ssh 60 /tmp/serial-boot1.log; then
 fi
 capture_guest_diagnostics /tmp/guest-diag-boot1.txt
 
-# 1. Verify systemd-repart.service succeeded on boot (runs in initrd; skipped in real root when repart.d is initrd-only)
-ssh_guest '
-  set -euo pipefail
-  systemctl status systemd-repart.service --no-pager || true
-  test "$(systemctl show -p Result --value systemd-repart.service)" = "success"
-  journalctl -b -u systemd-repart.service --no-pager | grep -q "Finished systemd-repart.service"
-'
+# 1. Verify initrd systemd-repart did not run (partitioning happens offline via iota-provision)
+ssh_guest '! systemctl is-active --quiet systemd-repart.service'
 
 # 2. Verify the partition table actually has the '_empty' B slots and /var
 ssh_guest "lsblk -o NAME,PARTLABEL,PARTTYPE,PARTUUID,SIZE"

@@ -8,11 +8,11 @@ An immutable, A/B-updatable Linux operating system image based on **AlmaLinux 10
 
 ## Architecture & Key Features
 
-### 1. Partition Layout & First-Boot Repartitioning
+### 1. Partition Layout & Offline Provisioning
 
-Iota builds a minimal, read-only Slot A image at build time and delegates Slot B and persistent storage creation to `systemd-repart` on first boot in the initrd.
+Iota builds a minimal, read-only Slot A image at build time and delegates Slot B, persistent `/var`, and per-host identity/site provisioning to the offline [`iota-provision`](file:///home/tristan/Projects/dmfl_os/tools/iota-provision/src/main.rs) CLI (`just provision ...`).
 
-> The initrd can be further customized by editing the files within mkosi.images/initrd
+> The initrd can be further customized by editing the files within `mkosi.images/initrd`
 
 **Build-time partitions (`mkosi.repart/` & `iota/mkosi.repart/`):**
 - **ESP (`00-esp.conf`)** — `vfat`, `512M`–`1G`, populated with `systemd-boot` and the UKI.
@@ -22,14 +22,15 @@ Iota builds a minimal, read-only Slot A image at build time and delegates Slot B
 
 > In my testing Fedora and Alma's kernels did not have zstd compression for erofs enabled.
 
-**First-boot initrd expansion (`mkosi.images/initrd/mkosi.extra/usr/lib/repart.d/` & `mkosi.extra/usr/lib/repart.d/`):**
-On first boot, `systemd-repart.service` (ordered after `sysroot.mount` with `TMPDIR=/tmp`) expands the partition table into available disk space:
-- Keeps Slot A (`00-esp.conf`, `10-root-verity-sig.conf`, `11-root-verity.conf`, `12-root.conf` at `2G`).
+**Offline provisioning (`tools/iota-provision`, run against the target disk or raw image before first boot):**
+`iota-provision` runs `systemd-repart` against the target disk/image to expand the partition table and then populates Tier 1/Tier 3 state directly into `/var` and `<ESP>/unlock`:
+- Keeps Slot A (`00-esp.conf`, `10-root-verity-sig.conf`, `11-root-verity.conf`, `12-root.conf` at `--root-slot-size-mib`, default `2048M`).
 - Creates empty Slot B partitions labeled `_empty`:
   - `20-root-verity-sig.conf` (`16K`, `root-verity-sig`)
-  - `21-root-verity.conf` (`64M`, `root-verity`)
-  - `22-root.conf` (`2G`, `root`)
-- Creates and formats persistent `/var` (`50-var.conf`, XFS, `Label=var`, `SizeMinBytes=300M`, `GrowFileSystem=yes`) with `/home`, `/etc`, `/.etc-work`, `/opt`, `/roothome`, `/mnt`, and `/srv`.
+  - `21-root-verity.conf` (`root-verity`, `max(16M, ceil(slot_mib / 64))`)
+  - `22-root.conf` (`root`, `--root-slot-size-mib`)
+- Creates and formats persistent `/var` (`50-var.conf`, XFS, `Label=var`, `SizeMinBytes=300M`, `GrowFileSystem=yes`, optionally LUKS-encrypted with passphrase or TPM2) with `/home`, `/opt`, `/roothome`, `/mnt`, and `/srv`.
+- Installs SSH keys (`<ESP>/unlock/authorized_keys` and `/var/roothome/.ssh/authorized_keys`), target `machine-id` (`/var/lib/iota/machine-id`), encrypted WireGuard credential (`/var/lib/credstore.encrypted`), and initial Tier 3 site config (`/var/lib/iota/site/gens/1`).
 
 ### 2. Immutable Root, Stateless `/etc` & Three-Tier State
 
@@ -181,10 +182,12 @@ Shipping fleet policy directly in dm-verity `/usr` was chosen over `systemd-conf
 │           └── selinux/iota/           # iota_bless.te SELinux module source
 ├── mkosi.images/
 │   └── initrd/                         # Dedicated CPIO initrd image definition
-│       ├── mkosi.conf                  # Initrd packages (systemd, cryptsetup, veritysetup, xfsprogs, etc.)
+│       ├── mkosi.conf                  # Initrd packages (systemd, cryptsetup, veritysetup, etc.)
 │       ├── mkosi.postinst.chroot       # Enables sysroot-var.mount and sysroot-etc-overlay.service
 │       ├── mkosi.finalize              # Strips caches/docs from initrd
-│       └── mkosi.extra/                # Initrd repart.d/, mount-etc-overlay, systemd-repart override
+│       └── mkosi.extra/                # Initrd sysroot-var.mount, sysroot-etc-overlay.service, mount-etc-overlay
+├── tools/
+│   └── iota-provision/                 # Offline disk/image provisioning CLI (Rust)
 ├── mkosi.profiles/                     # Inherited upstream mkosi profile drop-ins (not enabled by default)
 └── .github/workflows/
     ├── ci.yml                          # Full QEMU/OVMF E2E test (repart, sysupdate A->B, bless-boot, rollback)
@@ -228,11 +231,12 @@ Build artifacts are written to `mkosi.output/`, including:
 
 ### Boot in QEMU (UEFI)
 
-Decompress the disk image and add free space (`+6G` or more) so `systemd-repart` can create the `_empty` Slot B partitions and the XFS `/var` partition on first boot:
+Decompress the disk image, resize it (`+6G` or more), and provision Slot B + `/var` offline with `iota-provision`:
 
 ```bash
 zstd -d mkosi.output/iota_1.0.0_x86-64.raw.zst -o disk-test.raw
 qemu-img resize -f raw disk-test.raw +6G
+just provision --target ./disk-test.raw --ssh-key ~/.ssh/id_ed25519.pub
 ```
 
 Boot with OVMF (copying `OVMF_VARS_4M.fd` so EFI variables persist across reboots):
@@ -287,6 +291,8 @@ If a new UKI fails to reach `boot-complete.target` before its 3 boot tries expir
 
 ## CI/CD Workflows
 
-- **Verify (`ci.yml`):** Runs on pull requests and manual dispatch. Builds `1.0.0`, `1.0.1`, and bad-fleet-policy `1.0.2`; resizes the disk by `+6G`; boots `1.0.0` in QEMU/OVMF; validates `systemd-repart`, `_empty` Slot B, `/var`, volatile `/etc` overlay (`upperdir=/run/.etc-overlay/upper`), Tier 1 identity (`machine-id`, `/var/lib/ssh` host key, encrypted WireGuard key), and SELinux `Enforcing`; verifies `wg0` stays inert unprovisioned then comes up after `iota-wg-provision`; updates to `1.0.1`, verifies `systemd-bless-boot` and that non-allowlisted `/etc` writes do not persist across reboot; verifies bad pending site data rolls back to `current`; and updates to `1.0.2` (with an egress-blocking firewall policy) to verify `iota-boot-health` rejects blessing and `systemd-boot` rolls back to `iota_1.0.1`.
+- **Verify (`ci.yml`):** Runs on pull requests and manual dispatch across two jobs:
+  - `sysupdate-e2e`: builds `1.0.0`, `1.0.1`, and bad-fleet-policy `1.0.2`; provisions `disk-test.raw` offline with `iota-provision` (LUKS `/var`, SSH key); boots `1.0.0` in QEMU/OVMF; validates `_empty` Slot B (`root-verity-sig`, `root-verity`, `root`), `/var`, volatile `/etc` overlay (`upperdir=/run/.etc-overlay/upper`), Tier 1 identity (`machine-id`, `/var/lib/ssh` host key, encrypted WireGuard key), and SELinux `Enforcing`; verifies `wg0` stays inert unprovisioned then comes up after `iota-wg-provision`; updates to `1.0.1`, verifies `systemd-bless-boot` and that non-allowlisted `/etc` writes do not persist across reboot; verifies bad pending site data rolls back to `current`; and updates to `1.0.2` (broken `firewalld.service`) to verify `iota-boot-health` rejects blessing and `systemd-boot` rolls back to `iota_1.0.1`.
+  - `provision-and-update-e2e`: builds `1.0.0` and `1.0.1`, runs full offline `iota-provision` (LUKS `/var`, SSH keys, WireGuard credential + address, hostname, machine-id), boots `1.0.0`, and verifies `systemd-sysupdate` + `systemd-bless-boot` across `1.0.0 -> 1.0.1`.
 - **Build & Release (`build.yml`):** Runs on pushes to `main`, `workflow_dispatch`, or calls from `shell.yml`. Runs `ci.yml`, builds date-versioned artifacts (`YYYYMMDD` / `YYYYMMDD.N`), signs `SHA256SUMS` with GPG, and publishes a GitHub Release.
 - **Update Check (`shell.yml`):** On `workflow_dispatch`, downloads the latest released root partition image, mounts it, and runs `dnf check-update` against `/usr/lib/sysimage/rpm/rpmdb.sqlite` inside an `almalinux` container. If package updates are available, it invokes `build.yml` with generated package diff release notes.

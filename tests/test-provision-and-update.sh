@@ -101,6 +101,8 @@ ssh_guest '
 '
 verify_mounts_and_selinux
 wait_boot_health
+ssh_guest "blkid -t PARTLABEL=iota_1.0.0_verity_sig"
+ssh_guest 'test "$(lsblk -rn -o PARTLABEL | grep -cx _empty)" -eq 3'
 test "$(ssh_guest 'cat /etc/machine-id')" = "$EXPECTED_MACHINE_ID"
 test "$(ssh_guest 'uname -n')" = "$EXPECTED_HOSTNAME"
 wait_wg0 "$EXPECTED_WG_ADDR"
@@ -111,6 +113,7 @@ ssh_guest 'cat /var/lib/ssh/ssh_host_ed25519_key.pub' | tee /tmp/provision-ssh-h
 # Apply v1.0.1 update via systemd-sysupdate
 ssh_guest "/usr/lib/systemd/systemd-sysupdate list --verify=no"
 ssh_guest "/usr/lib/systemd/systemd-sysupdate update --verify=no"
+ssh_guest "blkid -t PARTLABEL=iota_1.0.1_verity_sig"
 ssh_guest "blkid -t PARTLABEL=iota_1.0.1"
 ssh_guest 'ESP_DIR=$(bootctl --print-esp-path) && test -f "$ESP_DIR/EFI/Linux/iota_1.0.1_x86-64+3-0.efi"'
 

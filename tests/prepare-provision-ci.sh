@@ -15,6 +15,10 @@ if [ -n "${GITHUB_ENV:-}" ]; then
   } >> "$GITHUB_ENV"
 fi
 
+if [ ! -f mkosi.key ] || [ ! -f mkosi.crt ]; then
+  mkosi genkey
+fi
+
 # Generate SSH key on the host only; do NOT bake keys or sshd overrides into mkosi.extra/.
 ssh-keygen -t ed25519 -f /tmp/ci_id_ed25519 -N ""
 

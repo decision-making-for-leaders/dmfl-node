@@ -28,10 +28,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y qemu-system-x86 qemu-utils ovmf systemd-container \
             systemd-ukify sbsigntool socat openssh-client python3-pip systemd-boot \
-            systemd-repart python3-pefile binutils mtools erofs-utils xfsprogs zstd dnf policycoreutils
+            systemd-repart python3-pefile binutils mtools erofs-utils xfsprogs zstd \
+            dnf policycoreutils cargo rustc
 
           # Ensure KVM acceleration is accessible
           test -e /dev/kvm && sudo chmod 666 /dev/kvm || true
+
+      - name: Build & Test iota-provision (Rust)
+        run: |
+          cargo test --workspace
+          cargo build --release -p iota-provision
 
       - name: Prepare SSH Keys, Signing Keys & Test Transfer URLs
         run: ./tests/prepare-ci.sh
@@ -42,7 +48,7 @@ jobs:
       - name: Build v1.0.1 & v1.0.2 Update Payloads & Start HTTP Server
         run: ./tests/build-update.sh
 
-      - name: Boot v1.0.0 (UEFI), Verify systemd-repart & Run systemd-sysupdate
+      - name: Provision Offline & Boot v1.0.0 (UEFI), Run systemd-sysupdate
         run: ./tests/boot-v1-and-update.sh
 
       - name: Boot Updated Slot, Verify Blessing & Persistence, and Test Automatic Rollback
