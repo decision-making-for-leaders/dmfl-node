@@ -153,6 +153,11 @@ pub fn generate_repart_configs(
             "[Partition]\nType=esp\nSizeMinBytes=512M\nSizeMaxBytes=1G\n".to_string(),
         ),
         (
+            "10-root-verity-sig.conf",
+            "[Partition]\nType=root-verity-sig\nReadOnly=yes\nSizeMinBytes=16K\nSizeMaxBytes=16K\n"
+                .to_string(),
+        ),
+        (
             "11-root-verity.conf",
             format!(
                 "[Partition]\nType=root-verity\nReadOnly=yes\nSizeMinBytes={verity_mib}M\nSizeMaxBytes={verity_mib}M\n"
@@ -163,6 +168,11 @@ pub fn generate_repart_configs(
             format!(
                 "[Partition]\nType=root\nReadOnly=yes\nSizeMinBytes={root_slot_size_mib}M\nSizeMaxBytes={root_slot_size_mib}M\n"
             ),
+        ),
+        (
+            "20-root-verity-sig.conf",
+            "[Partition]\nType=root-verity-sig\nLabel=_empty\nReadOnly=yes\nSizeMinBytes=16K\nSizeMaxBytes=16K\n"
+                .to_string(),
         ),
         (
             "21-root-verity.conf",
@@ -179,7 +189,7 @@ pub fn generate_repart_configs(
         (
             "50-var.conf",
             format!(
-                "[Partition]\nType=var\nLabel=var\nFormat=xfs\n{encrypt_line}SizeMinBytes=300M\nGrowFileSystem=yes\nMakeDirectories=/home /etc /.etc-work /opt /roothome /mnt /srv\n"
+                "[Partition]\nType=var\nLabel=var\nFormat=xfs\n{encrypt_line}SizeMinBytes=300M\nGrowFileSystem=yes\nMakeDirectories=/home /opt /roothome /mnt /srv\n"
             ),
         ),
     ]
@@ -273,20 +283,26 @@ part /dev/sda2 4d21b016-b534-45c2-a9fb-5c16e091fd2d var
     #[test]
     fn repart_generation() {
         let pass = generate_repart_configs(2048, &LuksMode::PassphraseFile(PathBuf::from("/k")));
-        assert_eq!(pass.len(), 6);
-        assert!(pass[1].1.contains("SizeMinBytes=32M\nSizeMaxBytes=32M\n"));
-        assert!(pass[3].1.contains("SizeMinBytes=32M\nSizeMaxBytes=32M\n"));
-        assert!(pass[5].1.contains("Encrypt=key-file\n"));
+        assert_eq!(pass.len(), 8);
+        assert_eq!(pass[1].0, "10-root-verity-sig.conf");
+        assert!(pass[1].1.contains("Type=root-verity-sig\nReadOnly=yes\nSizeMinBytes=16K\nSizeMaxBytes=16K\n"));
+        assert!(pass[2].1.contains("SizeMinBytes=32M\nSizeMaxBytes=32M\n"));
+        assert_eq!(pass[4].0, "20-root-verity-sig.conf");
+        assert!(pass[4].1.contains("Type=root-verity-sig\nLabel=_empty\nReadOnly=yes\nSizeMinBytes=16K\nSizeMaxBytes=16K\n"));
+        assert!(pass[5].1.contains("SizeMinBytes=32M\nSizeMaxBytes=32M\n"));
+        assert_eq!(pass.iter().filter(|(_, c)| c.contains("Label=_empty\n")).count(), 3);
+        assert!(pass[7].1.contains("Encrypt=key-file\n"));
+        assert!(!pass[7].1.contains("/etc"));
 
         let tpm2 = generate_repart_configs(4096, &LuksMode::Tpm2);
-        assert!(tpm2[1].1.contains("SizeMinBytes=64M\nSizeMaxBytes=64M\n"));
-        assert!(tpm2[2].1.contains("SizeMinBytes=4096M"));
-        assert!(tpm2[3].1.contains("SizeMinBytes=64M\nSizeMaxBytes=64M\n"));
-        assert!(tpm2[5].1.contains("Encrypt=tpm2\n"));
+        assert!(tpm2[2].1.contains("SizeMinBytes=64M\nSizeMaxBytes=64M\n"));
+        assert!(tpm2[3].1.contains("SizeMinBytes=4096M"));
+        assert!(tpm2[5].1.contains("SizeMinBytes=64M\nSizeMaxBytes=64M\n"));
+        assert!(tpm2[7].1.contains("Encrypt=tpm2\n"));
 
         let small = generate_repart_configs(512, &LuksMode::None);
-        assert!(small[1].1.contains("SizeMinBytes=16M\nSizeMaxBytes=16M\n"));
-        assert!(small[3].1.contains("SizeMinBytes=16M\nSizeMaxBytes=16M\n"));
-        assert!(!small[5].1.contains("Encrypt="));
+        assert!(small[2].1.contains("SizeMinBytes=16M\nSizeMaxBytes=16M\n"));
+        assert!(small[5].1.contains("SizeMinBytes=16M\nSizeMaxBytes=16M\n"));
+        assert!(!small[7].1.contains("Encrypt="));
     }
 }
