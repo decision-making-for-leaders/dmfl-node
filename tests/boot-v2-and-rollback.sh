@@ -6,22 +6,21 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib.sh"
 
 verify_bless_boot() {
-  ssh_guest '
-    set -euo pipefail
+  ssh_guest "IMAGE_ID=${IMAGE_ID} bash -euo pipefail -s" <<'EOF'
     ESP_DIR=$(bootctl --print-esp-path)
     BOOTCOUNT_VAR="/sys/firmware/efi/efivars/LoaderBootCountPath-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
     test -f "$BOOTCOUNT_VAR"
-    tr -d "\0" < "$BOOTCOUNT_VAR" | grep -qaF "iota_1.0.1_x86-64+2-1.efi"
+    tr -d "\0" < "$BOOTCOUNT_VAR" | grep -qaF "${IMAGE_ID}_1.0.1_x86-64+2-1.efi"
     BLESS_STATUS=$(/usr/lib/systemd/systemd-bless-boot status || true)
     if [ "$BLESS_STATUS" != "good" ]; then
-      test -f "$ESP_DIR/EFI/Linux/iota_1.0.1_x86-64+2-1.efi"
+      test -f "$ESP_DIR/EFI/Linux/${IMAGE_ID}_1.0.1_x86-64+2-1.efi"
     fi
     systemctl start systemd-bless-boot.service
     /usr/lib/systemd/systemd-bless-boot status | grep -qx good
     ls -la "$ESP_DIR/EFI/Linux/"
-    test -f "$ESP_DIR/EFI/Linux/iota_1.0.1_x86-64.efi"
-    ! find "$ESP_DIR/EFI/Linux/" -maxdepth 1 -name "iota_1.0.1_x86-64+*.efi" | grep -q .
-  '
+    test -f "$ESP_DIR/EFI/Linux/${IMAGE_ID}_1.0.1_x86-64.efi"
+    ! find "$ESP_DIR/EFI/Linux/" -maxdepth 1 -name "${IMAGE_ID}_1.0.1_x86-64+*.efi" | grep -q .
+EOF
 }
 
 QEMU_PID=""
@@ -47,8 +46,8 @@ BOOTED_VER=$(ssh_guest ". /usr/lib/os-release && echo \$IMAGE_VERSION")
 echo "Booted Version: $BOOTED_VER"
 test "$BOOTED_VER" = "1.0.1"
 
-# Verify /dev/mapper/root is backed by the iota_1.0.1 partition (Slot B)
-ssh_guest "lsblk -s -no PARTLABEL /dev/mapper/root | grep -qx iota_1.0.1"
+# Verify /dev/mapper/root is backed by the ${IMAGE_ID}_1.0.1 partition (Slot B)
+ssh_guest "lsblk -s -no PARTLABEL /dev/mapper/root | grep -qx ${IMAGE_ID}_1.0.1"
 
 # Phase 1: Verify persistent /var, stateless volatile /etc, and Tier 1 identity across A -> B switch
 verify_mounts_and_selinux
@@ -128,9 +127,9 @@ test "$(ssh_guest 'wg show wg0 public-key')" = "$(cat /tmp/wg0-pubkey-v100.txt)"
 rm -f /tmp/update-srv/*
 cp /tmp/update-srv-v102/* /tmp/update-srv/
 ssh_guest "/usr/lib/systemd/systemd-sysupdate update --verify=no"
-ssh_guest "blkid -t PARTLABEL=iota_1.0.2"
-ssh_guest "blkid -t PARTLABEL=iota_1.0.2_verity"
-ssh_guest 'ESP_DIR=$(bootctl --print-esp-path) && test -f "$ESP_DIR/EFI/Linux/iota_1.0.2_x86-64+3-0.efi"'
+ssh_guest "blkid -t PARTLABEL=${IMAGE_ID}_1.0.2"
+ssh_guest "blkid -t PARTLABEL=${IMAGE_ID}_1.0.2_verity"
+ssh_guest "ESP_DIR=\$(bootctl --print-esp-path) && test -f \"\$ESP_DIR/EFI/Linux/${IMAGE_ID}_1.0.2_x86-64+3-0.efi\""
 
 echo "Rebooting into bad fleet policy v1.0.2 (+3-0) to verify health-gated slot rollback to v1.0.1..."
 LINE=$(wc -l < /tmp/serial-boot2.log)
@@ -165,9 +164,9 @@ ROLLBACK_VER=$(ssh_guest ". /usr/lib/os-release && echo \$IMAGE_VERSION")
 echo "Rolled-back Booted Version: $ROLLBACK_VER"
 test "$ROLLBACK_VER" = "1.0.1"
 
-# Verify fallback booted Slot B (iota_1.0.1), v1.0.2 exhausted tries (+0-3), and state stayed intact
-ssh_guest "lsblk -s -no PARTLABEL /dev/mapper/root | grep -qx iota_1.0.1"
-ssh_guest 'ESP_DIR=$(bootctl --print-esp-path) && ls -la "$ESP_DIR/EFI/Linux/" && test -f "$ESP_DIR/EFI/Linux/iota_1.0.2_x86-64+0-3.efi"'
+# Verify fallback booted Slot B (${IMAGE_ID}_1.0.1), v1.0.2 exhausted tries (+0-3), and state stayed intact
+ssh_guest "lsblk -s -no PARTLABEL /dev/mapper/root | grep -qx ${IMAGE_ID}_1.0.1"
+ssh_guest "ESP_DIR=\$(bootctl --print-esp-path) && ls -la \"\$ESP_DIR/EFI/Linux/\" && test -f \"\$ESP_DIR/EFI/Linux/${IMAGE_ID}_1.0.2_x86-64+0-3.efi\""
 verify_mounts_and_selinux
 ssh_guest 'test "$(cat /var/lib/persist-test)" = "var-persisted-from-1.0.0"'
 test "$(ssh_guest 'cat /etc/machine-id')" = "$(cat /tmp/machine-id-v100.txt)"

@@ -8,12 +8,12 @@ source "$SCRIPT_DIR/lib.sh"
 sudo rm -rf mkosi.output/*
 sudo mkosi --image-version=1.0.1 --force build
 sudo chown -R "$USER:$USER" mkosi.output
-test -n "$(find mkosi.output -maxdepth 1 -name 'iota_1.0.1_x86-64.root-x86-64-verity-sig.*.raw.zst' -print -quit)"
+test -n "$(find mkosi.output -maxdepth 1 -name "${IMAGE_ID}_1.0.1_x86-64.root-x86-64-verity-sig.*.raw.zst" -print -quit)"
 
 {
   echo "==== [v1.0.1] build output ===="
   ls -la mkosi.output/
-  ROOT101=$(find mkosi.output -maxdepth 1 -name 'iota_1.0.1_x86-64.root-*.raw.zst' ! -name '*verity*' | head -n 1)
+  ROOT101=$(find mkosi.output -maxdepth 1 -name "${IMAGE_ID}_1.0.1_x86-64.root-*.raw.zst" ! -name '*verity*' | head -n 1)
   if [ -n "$ROOT101" ]; then
     zstd -dc "$ROOT101" > /tmp/root101.raw
     inspect_root /tmp/root101.raw "v1.0.1"
@@ -22,12 +22,12 @@ test -n "$(find mkosi.output -maxdepth 1 -name 'iota_1.0.1_x86-64.root-x86-64-ve
     echo "(no non-verity root image found to inspect)"
   fi
   echo "==== [v1.0.1] UKI ===="
-  ukify inspect mkosi.output/iota_1.0.1_x86-64.efi 2>&1 || true
+  ukify inspect "mkosi.output/${IMAGE_ID}_1.0.1_x86-64.efi" 2>&1 || true
 } 2>&1 | tee /tmp/image-inspect-v101.txt
 
 mkdir -p /tmp/update-srv
-cp mkosi.output/iota_1.0.1_x86-64.root-*.raw.zst /tmp/update-srv/
-cp mkosi.output/iota_1.0.1_x86-64.efi /tmp/update-srv/
+cp "mkosi.output/${IMAGE_ID}_1.0.1_x86-64.root-"*.raw.zst /tmp/update-srv/
+cp "mkosi.output/${IMAGE_ID}_1.0.1_x86-64.efi" /tmp/update-srv/
 
 cd /tmp/update-srv
 sha256sum -- * > SHA256SUMS
@@ -64,7 +64,7 @@ cleanup_bad_policy
 {
   echo "==== [v1.0.2] build output ===="
   ls -la mkosi.output/
-  ROOT102=$(find mkosi.output -maxdepth 1 -name 'iota_1.0.2_x86-64.root-*.raw.zst' ! -name '*verity*' | head -n 1)
+  ROOT102=$(find mkosi.output -maxdepth 1 -name "${IMAGE_ID}_1.0.2_x86-64.root-*.raw.zst" ! -name '*verity*' | head -n 1)
   if [ -n "$ROOT102" ]; then
     zstd -dc "$ROOT102" > /tmp/root102.raw
     inspect_root /tmp/root102.raw "v1.0.2"
@@ -73,13 +73,13 @@ cleanup_bad_policy
     echo "(no non-verity root image found to inspect)"
   fi
   echo "==== [v1.0.2] UKI ===="
-  ukify inspect mkosi.output/iota_1.0.2_x86-64.efi 2>&1 || true
+  ukify inspect "mkosi.output/${IMAGE_ID}_1.0.2_x86-64.efi" 2>&1 || true
 } 2>&1 | tee /tmp/image-inspect-v102.txt
 
 rm -rf /tmp/update-srv-v102
 mkdir -p /tmp/update-srv-v102
-cp mkosi.output/iota_1.0.2_x86-64.root-*.raw.zst /tmp/update-srv-v102/
-cp mkosi.output/iota_1.0.2_x86-64.efi /tmp/update-srv-v102/
+cp "mkosi.output/${IMAGE_ID}_1.0.2_x86-64.root-"*.raw.zst /tmp/update-srv-v102/
+cp "mkosi.output/${IMAGE_ID}_1.0.2_x86-64.efi" /tmp/update-srv-v102/
 (
   cd /tmp/update-srv-v102
   sha256sum -- * > SHA256SUMS

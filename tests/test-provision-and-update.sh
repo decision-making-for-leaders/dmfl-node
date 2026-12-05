@@ -57,22 +57,21 @@ EXPECTED_WG_PUBKEY=$(printf '%s\n' "$PROVISION_OUT" | sed -n 's/^WireGuard publi
 test -n "$EXPECTED_WG_PUBKEY"
 
 verify_bless_boot() {
-  ssh_guest '
-    set -euo pipefail
+  ssh_guest "IMAGE_ID=${IMAGE_ID} bash -euo pipefail -s" <<'EOF'
     ESP_DIR=$(bootctl --print-esp-path)
     BOOTCOUNT_VAR="/sys/firmware/efi/efivars/LoaderBootCountPath-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
     test -f "$BOOTCOUNT_VAR"
-    tr -d "\0" < "$BOOTCOUNT_VAR" | grep -qaF "iota_1.0.1_x86-64+2-1.efi"
+    tr -d "\0" < "$BOOTCOUNT_VAR" | grep -qaF "${IMAGE_ID}_1.0.1_x86-64+2-1.efi"
     BLESS_STATUS=$(/usr/lib/systemd/systemd-bless-boot status || true)
     if [ "$BLESS_STATUS" != "good" ]; then
-      test -f "$ESP_DIR/EFI/Linux/iota_1.0.1_x86-64+2-1.efi"
+      test -f "$ESP_DIR/EFI/Linux/${IMAGE_ID}_1.0.1_x86-64+2-1.efi"
     fi
     systemctl start systemd-bless-boot.service
     /usr/lib/systemd/systemd-bless-boot status | grep -qx good
     ls -la "$ESP_DIR/EFI/Linux/"
-    test -f "$ESP_DIR/EFI/Linux/iota_1.0.1_x86-64.efi"
-    ! find "$ESP_DIR/EFI/Linux/" -maxdepth 1 -name "iota_1.0.1_x86-64+*.efi" | grep -q .
-  '
+    test -f "$ESP_DIR/EFI/Linux/${IMAGE_ID}_1.0.1_x86-64.efi"
+    ! find "$ESP_DIR/EFI/Linux/" -maxdepth 1 -name "${IMAGE_ID}_1.0.1_x86-64+*.efi" | grep -q .
+EOF
 }
 
 # Copy writable OVMF_VARS so UEFI boot entries persist across reboots
@@ -101,7 +100,7 @@ ssh_guest '
 '
 verify_mounts_and_selinux
 wait_boot_health
-ssh_guest "blkid -t PARTLABEL=iota_1.0.0_verity_sig"
+ssh_guest "blkid -t PARTLABEL=${IMAGE_ID}_1.0.0_verity_sig"
 ssh_guest 'test "$(lsblk -rn -o PARTLABEL | grep -cx _empty)" -eq 3'
 test "$(ssh_guest 'cat /etc/machine-id')" = "$EXPECTED_MACHINE_ID"
 test "$(ssh_guest 'uname -n')" = "$EXPECTED_HOSTNAME"
@@ -113,9 +112,9 @@ ssh_guest 'cat /var/lib/ssh/ssh_host_ed25519_key.pub' | tee /tmp/provision-ssh-h
 # Apply v1.0.1 update via systemd-sysupdate
 ssh_guest "/usr/lib/systemd/systemd-sysupdate list --verify=no"
 ssh_guest "/usr/lib/systemd/systemd-sysupdate update --verify=no"
-ssh_guest "blkid -t PARTLABEL=iota_1.0.1_verity_sig"
-ssh_guest "blkid -t PARTLABEL=iota_1.0.1"
-ssh_guest 'ESP_DIR=$(bootctl --print-esp-path) && test -f "$ESP_DIR/EFI/Linux/iota_1.0.1_x86-64+3-0.efi"'
+ssh_guest "blkid -t PARTLABEL=${IMAGE_ID}_1.0.1_verity_sig"
+ssh_guest "blkid -t PARTLABEL=${IMAGE_ID}_1.0.1"
+ssh_guest "ESP_DIR=\$(bootctl --print-esp-path) && test -f \"\$ESP_DIR/EFI/Linux/${IMAGE_ID}_1.0.1_x86-64+3-0.efi\""
 
 poweroff_guest "$QEMU_PID"
 QEMU_PID=""
@@ -138,7 +137,7 @@ capture_guest_diagnostics /tmp/guest-diag-provision-boot2.txt
 BOOTED_VER=$(ssh_guest ". /usr/lib/os-release && echo \$IMAGE_VERSION")
 echo "Provisioned Booted Version: $BOOTED_VER"
 test "$BOOTED_VER" = "1.0.1"
-ssh_guest "lsblk -s -no PARTLABEL /dev/mapper/root | grep -qx iota_1.0.1"
+ssh_guest "lsblk -s -no PARTLABEL /dev/mapper/root | grep -qx ${IMAGE_ID}_1.0.1"
 
 if ! verify_bless_boot; then
   echo "::group::bless-boot diagnostics"

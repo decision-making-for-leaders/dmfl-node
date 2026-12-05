@@ -3,6 +3,9 @@
 
 LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+IMAGE_ID="${IMAGE_ID:-$(mkosi summary --json | jq -r '.Images[] | select(.Image == "main") | .ImageId')}"
+: "${IMAGE_ID:?failed to determine ImageId from mkosi summary}"
+
 SSH_OPTS=(
   -i /tmp/ci_id_ed25519
   -o StrictHostKeyChecking=no
