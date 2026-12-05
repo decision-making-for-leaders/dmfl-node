@@ -33,4 +33,4 @@ mkosi.version
 *.swo
 
 # Rust build artifacts
-/target/
+target/

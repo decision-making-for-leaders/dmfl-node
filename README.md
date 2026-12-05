@@ -10,7 +10,7 @@ An immutable, A/B-updatable Linux operating system image based on **AlmaLinux 10
 
 ### 1. Partition Layout & Offline Provisioning
 
-Iota builds a minimal, read-only Slot A image at build time and delegates Slot B, persistent `/var`, and per-host identity/site provisioning to the offline [`iota-provision`](file:///home/tristan/Projects/dmfl_os/tools/iota-provision/src/main.rs) CLI (`just provision ...`).
+Iota builds a minimal, read-only Slot A image at build time and delegates Slot B, persistent `/var`, and per-host identity/site provisioning to the offline [`iota-provision`](iota-provision/src/main.rs) CLI (`just provision ...`).
 
 > The initrd can be further customized by editing the files within `mkosi.images/initrd`
 
@@ -22,7 +22,7 @@ Iota builds a minimal, read-only Slot A image at build time and delegates Slot B
 
 > In my testing Fedora and Alma's kernels did not have zstd compression for erofs enabled.
 
-**Offline provisioning (`tools/iota-provision`, run against the target disk or raw image before first boot):**
+**Offline provisioning (`iota-provision`, run against the target disk or raw image before first boot):**
 `iota-provision` runs `systemd-repart` against the target disk/image to expand the partition table and then populates Tier 1/Tier 3 state directly into `/var` and `<ESP>/unlock`:
 - Keeps Slot A (`00-esp.conf`, `10-root-verity-sig.conf`, `11-root-verity.conf`, `12-root.conf` at `--root-slot-size-mib`, default `2048M`).
 - Creates empty Slot B partitions labeled `_empty`:
@@ -132,7 +132,7 @@ Per-host SSH authorization and secrets stay out of the public image and release 
    KEY_B64=$(base64 -w0 ~/.ssh/id_ed25519.pub)
    -smbios "type=11,value=io.systemd.credential.binary:ssh.authorized_keys.root=${KEY_B64}"
    ```
-4. **Offline Installer CLI from Arch Linux / Rescue Mode (`tools/iota-provision`):**
+4. **Offline Installer CLI from Arch Linux / Rescue Mode (`iota-provision`):**
    Build and run the `iota-provision` Rust CLI as root from an Arch Linux live ISO, workstation, or Rescue environment to flash a public `.raw.zst`/`.raw` image (optional via `--image`), create the Slot B + `/var` partitions with `systemd-repart`, and pre-provision LUKS, SSH keys (`<ESP>/unlock/authorized_keys` and `/var/roothome/.ssh/authorized_keys`), target `machine-id`, encrypted WireGuard credential, and Tier 3 site config (`wg0` address and hostname) before first boot:
    ```bash
    just provision \
@@ -142,7 +142,7 @@ Per-host SSH authorization and secrets stay out of the public image and release 
      --wg-address 10.100.0.42/24 \
      --hostname node-42
    ```
-   (Or build and run directly with `cargo build --release -p iota-provision && sudo ./target/release/iota-provision ...`.)
+   (Or build and run directly with `cargo build --release --manifest-path iota-provision/Cargo.toml && sudo ./iota-provision/target/release/iota-provision ...`.)
 
 ### 7. Why In-Image Config Over `confext` (`systemd 262.2` Evaluation)
 
@@ -186,8 +186,7 @@ Shipping fleet policy directly in dm-verity `/usr` was chosen over `systemd-conf
 │       ├── mkosi.postinst.chroot       # Enables sysroot-var.mount and sysroot-etc-overlay.service
 │       ├── mkosi.finalize              # Strips caches/docs from initrd
 │       └── mkosi.extra/                # Initrd sysroot-var.mount, sysroot-etc-overlay.service, mount-etc-overlay
-├── tools/
-│   └── iota-provision/                 # Offline disk/image provisioning CLI (Rust)
+├── iota-provision/                     # Offline disk/image provisioning CLI (Rust)
 ├── mkosi.profiles/                     # Inherited upstream mkosi profile drop-ins (not enabled by default)
 └── .github/workflows/
     ├── ci.yml                          # Full QEMU/OVMF E2E test (repart, sysupdate A->B, bless-boot, rollback)
@@ -291,8 +290,7 @@ If a new UKI fails to reach `boot-complete.target` before its 3 boot tries expir
 
 ## CI/CD Workflows
 
-- **Verify (`ci.yml`):** Runs on pull requests and manual dispatch across two jobs:
+- **Verify (`ci.yml`):** Runs on pull requests and manual dispatch:
   - `sysupdate-e2e`: builds `1.0.0`, `1.0.1`, and bad-fleet-policy `1.0.2`; provisions `disk-test.raw` offline with `iota-provision` (LUKS `/var`, SSH key); boots `1.0.0` in QEMU/OVMF; validates `_empty` Slot B (`root-verity-sig`, `root-verity`, `root`), `/var`, volatile `/etc` overlay (`upperdir=/run/.etc-overlay/upper`), Tier 1 identity (`machine-id`, `/var/lib/ssh` host key, encrypted WireGuard key), and SELinux `Enforcing`; verifies `wg0` stays inert unprovisioned then comes up after `iota-wg-provision`; updates to `1.0.1`, verifies `systemd-bless-boot` and that non-allowlisted `/etc` writes do not persist across reboot; verifies bad pending site data rolls back to `current`; and updates to `1.0.2` (broken `firewalld.service`) to verify `iota-boot-health` rejects blessing and `systemd-boot` rolls back to `iota_1.0.1`.
-  - `provision-and-update-e2e`: builds `1.0.0` and `1.0.1`, runs full offline `iota-provision` (LUKS `/var`, SSH keys, WireGuard credential + address, hostname, machine-id), boots `1.0.0`, and verifies `systemd-sysupdate` + `systemd-bless-boot` across `1.0.0 -> 1.0.1`.
 - **Build & Release (`build.yml`):** Runs on pushes to `main`, `workflow_dispatch`, or calls from `shell.yml`. Runs `ci.yml`, builds date-versioned artifacts (`YYYYMMDD` / `YYYYMMDD.N`), signs `SHA256SUMS` with GPG, and publishes a GitHub Release.
 - **Update Check (`shell.yml`):** On `workflow_dispatch`, downloads the latest released root partition image, mounts it, and runs `dnf check-update` against `/usr/lib/sysimage/rpm/rpmdb.sqlite` inside an `almalinux` container. If package updates are available, it invokes `build.yml` with generated package diff release notes.

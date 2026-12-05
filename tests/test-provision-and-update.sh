@@ -44,9 +44,9 @@ else
   PROVISION_ARGS+=(--no-luks)
 fi
 
-PROVISION_BIN="$SCRIPT_DIR/../target/release/iota-provision"
+PROVISION_BIN="${PROVISION_BIN:-$SCRIPT_DIR/../iota-provision/target/release/iota-provision}"
 if [ ! -x "$PROVISION_BIN" ]; then
-  cargo build --release --manifest-path "$SCRIPT_DIR/../Cargo.toml" -p iota-provision
+  cargo build --release --manifest-path "$SCRIPT_DIR/../iota-provision/Cargo.toml"
 fi
 
 PROVISION_OUT=$(sudo "$PROVISION_BIN" "${PROVISION_ARGS[@]}")
