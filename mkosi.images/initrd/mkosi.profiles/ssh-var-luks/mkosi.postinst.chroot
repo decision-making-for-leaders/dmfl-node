@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-chmod 755 /usr/libexec/repart-var-luks
 mkdir -p /efi /usr/lib/systemd/system/initrd.target.wants
 ln -sf ../sshd-unlock.service /usr/lib/systemd/system/initrd.target.wants/
