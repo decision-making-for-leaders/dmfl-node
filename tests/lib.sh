@@ -160,7 +160,7 @@ start_qemu() {
     -drive file=./disk-test.raw,format=raw,if=virtio \
     -net nic,model=virtio \
     -device i6300esb -watchdog-action reset \
-    -net user,hostfwd=tcp:127.0.0.1:2222-:22 \
+    -net user,hostfwd=tcp:127.0.0.1:2222-:2222 \
     -display none -monitor none \
     -chardev "socket,id=ser0,path=${serial_sock},server=on,wait=off,logfile=${serial_log},logappend=on" \
     -serial chardev:ser0 \

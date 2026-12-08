@@ -2,3 +2,4 @@
 /var/roothome/\.ssh(/.*)?               system_u:object_r:ssh_home_t:s0
 /var/lib/credstore\.encrypted(/.*)?     system_u:object_r:etc_t:s0
 /var/lib/iota/machine-id                system_u:object_r:etc_t:s0
+/usr/share/dmfl/ssh-authorized-keys(/.*)? system_u:object_r:ssh_home_t:s0
