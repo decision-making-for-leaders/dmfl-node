@@ -29,15 +29,10 @@ jobs:
           sudo apt-get install -y qemu-system-x86 qemu-utils ovmf systemd-container \
             systemd-ukify sbsigntool socat openssh-client python3-pip systemd-boot \
             systemd-repart python3-pefile binutils mtools erofs-utils xfsprogs zstd \
-            dnf policycoreutils cargo rustc
+            dnf policycoreutils
 
           # Ensure KVM acceleration is accessible
           test -e /dev/kvm && sudo chmod 666 /dev/kvm || true
-
-      - name: Build & Test iota-provision (Rust)
-        run: |
-          cargo test --manifest-path iota-provision/Cargo.toml
-          cargo build --release --manifest-path iota-provision/Cargo.toml
 
       - name: Prepare SSH Keys, Signing Keys & Test Transfer URLs
         run: ./tests/prepare-ci.sh

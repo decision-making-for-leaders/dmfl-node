@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Dedicated firewalld zone for the WireGuard mesh interface (wg0).
+  Shipped in /usr/lib/firewalld/zones so it is A/B-versioned with the image
+  and requires no per-host /etc changes. Safe on unprovisioned hosts where
+  wg0 does not exist yet (firewalld's nftables backend matches iifname "wg0"
+  once the interface appears).
+-->
+<zone>
+  <short>WireGuard</short>
+  <description>Dedicated zone for the wg0 WireGuard mesh interface.</description>
+  <interface name="wg0"/>
+  <port protocol="tcp" port="2222"/>
+</zone>

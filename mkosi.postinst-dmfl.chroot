@@ -9,6 +9,14 @@ set -euo pipefail
     rm -f iota_state.mod
 )
 
+if ! grep -Eq '^[[:space:]]*/var/home[[:space:]]+/home([[:space:]]|$)' \
+    /etc/selinux/targeted/contexts/files/file_contexts.subs_dist \
+    /etc/selinux/targeted/contexts/files/file_contexts.subs 2>/dev/null; then
+    semanage fcontext -N -a -e /home /var/home
+fi
+
+semanage port -N -a -t ssh_port_t -p tcp 2222 || semanage port -N -m -t ssh_port_t -p tcp 2222
+
 if [ -f /etc/ssh/sshd_config ]; then
     sed -i -E 's|^([[:space:]]*HostKey[[:space:]]+/etc/ssh/ssh_host_)|#\1|' /etc/ssh/sshd_config
 fi
