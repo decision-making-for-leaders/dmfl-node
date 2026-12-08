@@ -91,8 +91,9 @@ jobs:
             -e VERSION="$VERSION" \
             -v "$PWD/mnt:/installroot:ro" \
             -v "$PWD/release_notes.md:/release_notes.md" \
-            -v "$PWD/mkosi.sandbox/etc/yum.repos.d/centos-hyperscale-systemd.repo:/etc/yum.repos.d/centos-hyperscale-systemd.repo:ro" \
-            -v "$PWD/mkosi.sandbox/etc/pki/rpm-gpg/RPM-GPG-KEY-CentOS-SIG-HyperScale:/etc/pki/rpm-gpg/RPM-GPG-KEY-CentOS-SIG-HyperScale:ro" \
+            -v "$PWD/iota/mkosi.sandbox/etc/yum.repos.d/centos-hyperscale-systemd.repo:/etc/yum.repos.d/centos-hyperscale-systemd.repo:ro" \
+            -v "$PWD/mkosi.sandbox/etc/yum.repos.d/centos-hyperscale-facebook.repo:/etc/yum.repos.d/centos-hyperscale-facebook.repo:ro" \
+            -v "$PWD/iota/mkosi.sandbox/etc/pki/rpm-gpg/RPM-GPG-KEY-CentOS-SIG-HyperScale:/etc/pki/rpm-gpg/RPM-GPG-KEY-CentOS-SIG-HyperScale:ro" \
             "almalinux:$VERSION" \
             bash -euo pipefail -c '
               mkdir -p /etc/dnf/vars
