@@ -1,9 +1,0 @@
-[hyperscale-packages-facebook]
-name=CentOS Stream $stream - Hyperscale packages-facebook (openssh)
-metalink=https://mirrors.centos.org/metalink?arch=$basearch&repo=centos-hyperscale-sig-packages-facebook-$stream
-gpgcheck=1
-repo_gpgcheck=0
-enabled=1
-priority=40
-includepkgs=openssh*
-gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-CentOS-SIG-HyperScale
