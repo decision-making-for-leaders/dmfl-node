@@ -156,6 +156,14 @@ wait_wg0 10.100.0.10/24
 ssh_guest 'wg show wg0 public-key' | tee /tmp/wg0-pubkey-v100.txt
 ssh_guest '/usr/libexec/iota-site status | grep -qx "current: gens/1"'
 
+# A hostname-only update must retain the current generation's WireGuard address.
+ssh_guest '/usr/libexec/iota-site stage --hostname ci-node.dmfl.example --tries 3 --force'
+ssh_guest '
+  set -euo pipefail
+  test "$(cat /var/lib/iota/site/pending/hostname)" = "ci-node.dmfl.example"
+  grep -qx "Address=10.100.0.10/24" /var/lib/iota/site/pending/wg0-address.conf
+'
+
 # Record how the ESP is mounted on the running v1.0.0 system (useful for debugging UUID mismatches)
 ssh_guest 'findmnt /efi; blkid | grep -i vfat; cat /etc/fstab 2>/dev/null || true' | tee /tmp/guest-esp-v100.txt
 
