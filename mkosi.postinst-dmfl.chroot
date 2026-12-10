@@ -24,3 +24,80 @@ fi
 mkdir -p /etc/systemd/system
 ln -sf /dev/null /etc/systemd/system/sshd-keygen.target
 ln -sf /dev/null /etc/systemd/system/systemd-machine-id-commit.service
+
+# Wire systemd-homed into PAM and NSS (iota/mkosi.postinst.chroot already moved /etc/pam.d -> /usr/lib/pam.d).
+if [ ! -x /usr/lib/systemd/systemd-homed ]; then
+    echo "ERROR: /usr/lib/systemd/systemd-homed is missing; systemd must be built with -Dhomed=enabled" >&2
+    exit 1
+fi
+if [ ! -x /usr/bin/homectl ]; then
+    echo "ERROR: /usr/bin/homectl is missing" >&2
+    exit 1
+fi
+if [ ! -f /usr/lib64/security/pam_systemd_home.so ] && [ ! -f /usr/lib/security/pam_systemd_home.so ]; then
+    echo "ERROR: pam_systemd_home.so is missing in /usr/lib64/security and /usr/lib/security" >&2
+    exit 1
+fi
+
+for pam_file in system-auth password-auth; do
+    pam_path="/usr/lib/pam.d/${pam_file}"
+    if [ ! -e "$pam_path" ]; then
+        echo "ERROR: Expected PAM stack file not found: $pam_path" >&2
+        exit 1
+    fi
+    target=$(readlink -f "$pam_path")
+    if [ ! -f "$target" ]; then
+        echo "ERROR: Resolved PAM stack target is not a regular file: $target" >&2
+        exit 1
+    fi
+    if ! grep -Eq '(^|[[:space:]])pam_systemd_home\.so([[:space:]]|$)' "$target"; then
+        has_pam_systemd=0
+        if grep -Eq '^[[:space:]]*-?session[[:space:]].*pam_systemd\.so([[:space:]]|$)' "$target"; then
+            has_pam_systemd=1
+        fi
+        tmp=$(mktemp)
+        awk -v has_pam_systemd="$has_pam_systemd" '
+            !done_auth && /^[[:space:]]*-?auth[[:space:]].*pam_unix\.so([[:space:]]|$)/ {
+                print "-auth        sufficient                                   pam_systemd_home.so"
+                done_auth = 1
+            }
+            !done_account && /^[[:space:]]*-?account[[:space:]].*pam_unix\.so([[:space:]]|$)/ {
+                print "account     sufficient                                   pam_systemd_home.so"
+                done_account = 1
+            }
+            !done_password && /^[[:space:]]*-?password[[:space:]].*pam_unix\.so([[:space:]]|$)/ {
+                print "password    sufficient                                   pam_systemd_home.so"
+                done_password = 1
+            }
+            !done_session && has_pam_systemd == 1 && /^[[:space:]]*-?session[[:space:]].*pam_systemd\.so([[:space:]]|$)/ {
+                print "-session    optional                                     pam_systemd_home.so"
+                done_session = 1
+            }
+            !done_session && has_pam_systemd == 0 && /^[[:space:]]*-?session[[:space:]].*pam_unix\.so([[:space:]]|$)/ {
+                print "-session    optional                                     pam_systemd_home.so"
+                done_session = 1
+            }
+            { print }
+        ' "$target" > "$tmp"
+        cat "$tmp" > "$target"
+        rm -f "$tmp"
+    fi
+done
+
+nsswitch_target=$(readlink -f /etc/nsswitch.conf)
+if [ ! -f "$nsswitch_target" ]; then
+    echo "ERROR: /etc/nsswitch.conf target not found: $nsswitch_target" >&2
+    exit 1
+fi
+tmp=$(mktemp)
+awk '
+    /^[[:space:]]*(passwd|group|shadow):/ {
+        if ($0 !~ /(^|[[:space:]])systemd([[:space:]]|$)/) {
+            sub(/[[:space:]]*$/, "")
+            $0 = $0 " systemd"
+        }
+    }
+    { print }
+' "$nsswitch_target" > "$tmp"
+cat "$tmp" > "$nsswitch_target"
+rm -f "$tmp"

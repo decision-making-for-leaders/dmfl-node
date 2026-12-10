@@ -1,5 +1,7 @@
 enable iota-ssh-hostkeys.service
 enable iota-site-apply.service
 enable iota-boot-health.service
+enable systemd-homed.service
+enable systemd-userdbd.socket
 disable sshd-keygen.service
 disable sshd-keygen.target
