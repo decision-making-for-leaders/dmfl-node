@@ -10,30 +10,101 @@ cp /usr/share/OVMF/OVMF_VARS_4M.fd ./ovmf_vars.fd
 
 QEMU_PID=""
 PASS_FILE=""
+REPART_DIR=""
+LOOP_DEV=""
 cleanup() {
   if [ -n "$PASS_FILE" ]; then rm -f "$PASS_FILE"; fi
+  if [ -n "$LOOP_DEV" ]; then sudo losetup -d "$LOOP_DEV" 2>/dev/null || true; fi
+  if [ -n "$REPART_DIR" ]; then rm -rf "$REPART_DIR"; fi
   if [ -n "$QEMU_PID" ]; then kill "$QEMU_PID" 2>/dev/null || true; fi
 }
 trap cleanup EXIT
 
-PROVISION_ARGS=(
-  --target ./disk-test.raw
-  --ssh-key /tmp/ci_id_ed25519.pub
-)
+ROOT_SLOT_SIZE_MIB=$(sed -nE 's/^Environment=ROOT_SLOT_SIZE_MIB=([0-9]+)$/\1/p' "$SCRIPT_DIR/../mkosi.slot-size.conf" | head -n 1)
+ROOT_SLOT_SIZE_MIB="${ROOT_SLOT_SIZE_MIB:-2048}"
+VERITY_MIB=$(( (ROOT_SLOT_SIZE_MIB + 63) / 64 ))
+if [ "$VERITY_MIB" -lt 16 ]; then
+  VERITY_MIB=16
+fi
+
+REPART_DIR=$(mktemp -d /tmp/ci-repart.XXXXXX)
+cat > "$REPART_DIR/00-esp.conf" <<'EOF'
+[Partition]
+Type=esp
+SizeMinBytes=512M
+SizeMaxBytes=1G
+EOF
+cat > "$REPART_DIR/10-root-verity-sig.conf" <<'EOF'
+[Partition]
+Type=root-verity-sig
+ReadOnly=yes
+SizeMinBytes=16K
+SizeMaxBytes=16K
+EOF
+cat > "$REPART_DIR/11-root-verity.conf" <<EOF
+[Partition]
+Type=root-verity
+ReadOnly=yes
+SizeMinBytes=${VERITY_MIB}M
+SizeMaxBytes=${VERITY_MIB}M
+EOF
+cat > "$REPART_DIR/12-root.conf" <<EOF
+[Partition]
+Type=root
+ReadOnly=yes
+SizeMinBytes=${ROOT_SLOT_SIZE_MIB}M
+SizeMaxBytes=${ROOT_SLOT_SIZE_MIB}M
+EOF
+cat > "$REPART_DIR/20-root-verity-sig.conf" <<'EOF'
+[Partition]
+Type=root-verity-sig
+Label=_empty
+ReadOnly=yes
+SizeMinBytes=16K
+SizeMaxBytes=16K
+EOF
+cat > "$REPART_DIR/21-root-verity.conf" <<EOF
+[Partition]
+Type=root-verity
+Label=_empty
+ReadOnly=yes
+SizeMinBytes=${VERITY_MIB}M
+SizeMaxBytes=${VERITY_MIB}M
+EOF
+cat > "$REPART_DIR/22-root.conf" <<EOF
+[Partition]
+Type=root
+Label=_empty
+ReadOnly=yes
+SizeMinBytes=${ROOT_SLOT_SIZE_MIB}M
+SizeMaxBytes=${ROOT_SLOT_SIZE_MIB}M
+EOF
+
+ENCRYPT_LINE=""
+REPART_ARGS=(--dry-run=no --definitions="$REPART_DIR")
 if [ "${SSH_VAR_LUKS:-false}" = "true" ]; then
   PASS_FILE=$(mktemp /tmp/ci-luks-pass.XXXXXX)
   chmod 0600 "$PASS_FILE"
   printf '%s' "$LUKS_PASSPHRASE" > "$PASS_FILE"
-  PROVISION_ARGS+=(--luks-passphrase-file "$PASS_FILE")
-else
-  PROVISION_ARGS+=(--no-luks)
+  ENCRYPT_LINE="Encrypt=key-file"$'\n'
+  REPART_ARGS+=(--key-file="$PASS_FILE")
 fi
+cat > "$REPART_DIR/50-var.conf" <<EOF
+[Partition]
+Type=var
+Label=var
+Format=xfs
+${ENCRYPT_LINE}SizeMinBytes=300M
+GrowFileSystem=yes
+MakeDirectories=/home /opt /roothome /mnt /srv
+EOF
 
-PROVISION_BIN="$SCRIPT_DIR/../iota-provision/target/release/iota-provision"
-if [ ! -x "$PROVISION_BIN" ]; then
-  cargo build --release --manifest-path "$SCRIPT_DIR/../iota-provision/Cargo.toml"
-fi
-sudo "$PROVISION_BIN" "${PROVISION_ARGS[@]}"
+LOOP_DEV=$(sudo losetup -Pf --show ./disk-test.raw)
+sudo systemd-repart "${REPART_ARGS[@]}" "$LOOP_DEV"
+sudo losetup -d "$LOOP_DEV"
+LOOP_DEV=""
+rm -rf "$REPART_DIR"
+REPART_DIR=""
 if [ -n "$PASS_FILE" ]; then
   rm -f "$PASS_FILE"
   PASS_FILE=""
@@ -53,7 +124,7 @@ if ! wait_ssh 60 /tmp/serial-boot1.log; then
 fi
 capture_guest_diagnostics /tmp/guest-diag-boot1.txt
 
-# 1. Verify initrd systemd-repart did not run (partitioning happens offline via iota-provision)
+# 1. Verify initrd systemd-repart did not run (partitioning happens offline via systemd-repart)
 ssh_guest '! systemctl is-active --quiet systemd-repart.service'
 
 # 2. Verify the partition table actually has the '_empty' B slots and /var

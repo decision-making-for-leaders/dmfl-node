@@ -43,7 +43,7 @@ jobs:
       - name: Build v1.0.1 & v1.0.2 Update Payloads & Start HTTP Server
         run: ./tests/build-update.sh
 
-      - name: Provision Offline & Boot v1.0.0 (UEFI), Run systemd-sysupdate
+      - name: Partition Disk & Boot v1.0.0 (UEFI), Run systemd-sysupdate
         run: ./tests/boot-v1-and-update.sh
 
       - name: Boot Updated Slot, Verify Blessing & Persistence, and Test Automatic Rollback
