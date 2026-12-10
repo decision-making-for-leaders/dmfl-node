@@ -51,6 +51,7 @@ ssh_guest "lsblk -s -no PARTLABEL /dev/mapper/root | grep -qx ${IMAGE_ID}_1.0.1"
 
 # Phase 1: Verify persistent /var, stateless volatile /etc, and Tier 1 identity across A -> B switch
 verify_mounts_and_selinux
+test "$(ssh_guest 'cat /etc/hostname')" = "ci-node.dmfl.example"
 ssh_guest 'test "$(cat /var/lib/persist-test)" = "var-persisted-from-1.0.0"'
 ssh_guest 'test ! -e /etc/ephemeral-etc-test'
 test "$(ssh_guest 'cat /etc/machine-id')" = "$(cat /tmp/machine-id-v100.txt)"
@@ -116,10 +117,11 @@ ssh_guest '
   set -euo pipefail
   status=$(/usr/libexec/iota-site status)
   echo "$status"
-  echo "$status" | grep -qx "current: gens/1"
+  echo "$status" | grep -qx "current: gens/2"
   echo "$status" | grep -qx "pending: (none)"
-  echo "$status" | grep -qE "^last-failed: 2 exhausted"
+  echo "$status" | grep -qE "^last-failed: 3 exhausted"
 '
+test "$(ssh_guest 'cat /etc/hostname')" = "ci-node.dmfl.example"
 wait_wg0 10.100.0.10/24
 test "$(ssh_guest 'wg show wg0 public-key')" = "$(cat /tmp/wg0-pubkey-v100.txt)"
 
