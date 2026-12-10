@@ -20,19 +20,15 @@ if [ ! -f mkosi.key ] || [ ! -f mkosi.crt ]; then
 fi
 
 ssh-keygen -t ed25519 -f /tmp/ci_id_ed25519 -N ""
-mkdir -p mkosi.extra/etc/ssh/sshd_config.d
-cp /tmp/ci_id_ed25519.pub mkosi.extra/etc/ssh/authorized_keys
-chmod 644 mkosi.extra/etc/ssh/authorized_keys
+mkdir -p mkosi.extra/usr/share/dmfl/ssh-authorized-keys/root
+chmod 755 mkosi.extra/usr/share/dmfl/ssh-authorized-keys/root
+cp /tmp/ci_id_ed25519.pub mkosi.extra/usr/share/dmfl/ssh-authorized-keys/root/authorized_keys
+chmod 644 mkosi.extra/usr/share/dmfl/ssh-authorized-keys/root/authorized_keys
 if [ "$SSH_VAR_LUKS" = "true" ]; then
   mkdir -p mkosi.extra/efi/unlock
   cp /tmp/ci_id_ed25519.pub mkosi.extra/efi/unlock/authorized_keys
   chmod 644 mkosi.extra/efi/unlock/authorized_keys
 fi
-cat > mkosi.extra/etc/ssh/sshd_config.d/99-ci.conf <<'EOF'
-PermitRootLogin prohibit-password
-AuthorizedKeysFile .ssh/authorized_keys /etc/ssh/authorized_keys
-StrictModes no
-EOF
 
 # Point sysupdate [Source] transfer definitions at the QEMU host HTTP server
 sed -i 's|^Path=https://.*|Path=http://10.0.2.2:8000/|' mkosi.extra/usr/lib/sysupdate.d/*.transfer
