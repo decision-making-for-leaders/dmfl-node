@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SIG_SIZE="16M"
+SIG_SIZE="1M"
 VERITY_SIZE="256M"
 ROOT_SIZE="4G"
 TARGET=""
@@ -38,7 +38,7 @@ Required:
   --target <device>           Target block device (e.g. /dev/sda or /dev/nvme0n1)
 
 Options:
-  --sig-size <size>           Slot A & B root-verity-sig size (default: 16M)
+  --sig-size <size>           Slot A & B root-verity-sig size (default: 1M, max: 4M)
   --verity-size <size>        Slot A & B root-verity size (default: 256M)
   --root-size <size>          Slot A & B root size (default: 4G)
   --ssh-unlock-key <path>     SSH public key to install at <ESP>/unlock/authorized_keys
@@ -208,6 +208,9 @@ if [ -n "$SSH_UNLOCK_KEY" ] && [ ! -r "$SSH_UNLOCK_KEY" ]; then
 fi
 
 SIG_BYTES=$(size_to_bytes "$SIG_SIZE")
+if [ "$SIG_BYTES" -gt $((4 * 1024 * 1024)) ]; then
+  die "--sig-size ($SIG_SIZE) exceeds systemd's 4M limit for root-verity-sig partitions"
+fi
 VERITY_BYTES=$(size_to_bytes "$VERITY_SIZE")
 ROOT_BYTES=$(size_to_bytes "$ROOT_SIZE")
 
