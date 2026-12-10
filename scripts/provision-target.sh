@@ -3,7 +3,7 @@ set -euo pipefail
 
 SIG_SIZE="1M"
 VERITY_SIZE="256M"
-ROOT_SIZE="4G"
+ROOT_SIZE="3G"
 TARGET=""
 VERSION=""
 IMAGE_URL=""
@@ -389,7 +389,7 @@ else
     cryptsetup luksFormat --type luks2 --batch-mode --key-file "$LUKS_PASSPHRASE_FILE" "$P8_DEV"
     cryptsetup open --key-file "$LUKS_PASSPHRASE_FILE" "$P8_DEV" "$LUKS_MAPPER"
   else
-    cryptsetup luksFormat --type luks2 "$P8_DEV"
+    cryptsetup luksFormat --type luks2 --batch-mode --verify-passphrase "$P8_DEV"
     cryptsetup open "$P8_DEV" "$LUKS_MAPPER"
   fi
   mkfs.xfs "/dev/mapper/$LUKS_MAPPER"
