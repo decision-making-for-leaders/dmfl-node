@@ -36,6 +36,8 @@ if [ ! -x /usr/bin/homectl ]; then
 fi
 if [ ! -f /usr/lib64/security/pam_systemd_home.so ] && [ ! -f /usr/lib/security/pam_systemd_home.so ]; then
     echo "ERROR: pam_systemd_home.so is missing in /usr/lib64/security and /usr/lib/security" >&2
+    rpm -qa 'systemd*' >&2 || true
+    find /usr/lib /usr/lib64 -name 'pam_systemd*' >&2 2>/dev/null || true
     exit 1
 fi
 
