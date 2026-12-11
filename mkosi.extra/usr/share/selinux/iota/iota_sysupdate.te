@@ -1,0 +1,22 @@
+module iota_sysupdate 1.0;
+
+require {
+    type init_t;
+    type systemd_importd_t;
+    type dosfs_t;
+    type tmpfs_t;
+    type fixed_disk_device_t;
+    class file     { create getattr setattr read write append open rename unlink lock };
+    class dir      { getattr search read open write add_name remove_name };
+    class blk_file { getattr ioctl lock open read write };
+}
+
+# systemd-pull writing the partial download to the ESP
+allow systemd_importd_t dosfs_t:dir  { getattr search read open write add_name remove_name };
+allow systemd_importd_t dosfs_t:file { create getattr setattr read write append open rename unlink lock };
+
+# systemd-pull inheriting /memfd:sysupdate-stdout from systemd-sysupdate
+allow systemd_importd_t tmpfs_t:file { getattr read write };
+
+# systemd-pull writing Slot B partition images directly to the target disk
+allow systemd_importd_t fixed_disk_device_t:blk_file { getattr ioctl lock open read write };

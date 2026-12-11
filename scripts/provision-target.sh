@@ -357,6 +357,8 @@ partprobe "$TARGET"
 udevadm settle
 
 echo "==> Restoring Slot A data..."
+P2_NEW_BYTES=$(blockdev --getsize64 "$P2_DEV")
+dd if=/dev/zero of="$P2_DEV" bs=1M count="$P2_NEW_BYTES" iflag=count_bytes conv=fsync status=none
 dd if="$TMPDIR_WORK/p2.img" of="$P2_DEV" bs=4M conv=fsync status=progress
 dd if="$TMPDIR_WORK/p3.img" of="$P3_DEV" bs=4M conv=fsync status=progress
 dd if="$TMPDIR_WORK/p4.img" of="$P4_DEV" bs=4M conv=fsync status=progress
