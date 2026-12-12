@@ -87,13 +87,26 @@ jobs:
           sudo rm -rf /var/lib/apt/lists/*
           sudo apt-get update
           
-          PACKAGES=(systemd-boot systemd-repart systemd-ukify python3-pefile binutils mtools erofs-utils xfsprogs policycoreutils)
+          PACKAGES=(systemd-boot systemd-repart systemd-ukify python3-pefile binutils mtools erofs-utils xfsprogs policycoreutils gcc)
           
           sudo apt-get install -d -y "${PACKAGES[@]}"
           sudo apt-get install -y "${PACKAGES[@]}"
 
           # Clean obsolete debs
           sudo apt-get autoclean
+
+      - name: Setup Rooster
+        env:
+          # Bump once rooster tags a release containing PR #22 (mounts/hooks) + ESP authorized_keys support.
+          ROOSTER_VERSION: v0.4.0
+        run: |
+          tmpdir=$(mktemp -d)
+          curl -fsSL "https://github.com/ta-vroom/rooster/releases/download/${ROOSTER_VERSION}/rooster-${ROOSTER_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
+            -o "$tmpdir/rooster.tar.gz"
+          tar -xzf "$tmpdir/rooster.tar.gz" -C "$tmpdir"
+          sudo install -Dm755 "$tmpdir/rooster-${ROOSTER_VERSION}-x86_64-unknown-linux-musl/rooster" /usr/local/bin/rooster
+          sudo install -Dm755 "$tmpdir/rooster-${ROOSTER_VERSION}-x86_64-unknown-linux-musl/rooster-init" /usr/local/lib/rooster/rooster-init
+          rm -rf "$tmpdir"
       
       - name: Mkosi variables
         run: |

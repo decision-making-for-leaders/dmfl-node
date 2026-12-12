@@ -1,0 +1,35 @@
+compression = "zstd"
+universal = true
+modules = [
+  "overlay",
+  "vfat",
+  "nls_cp437",
+  "nls_iso8859-1",
+  "nls_ascii",
+]
+modules_force_load = ["overlay"]
+mount_timeout_secs = 15
+bundle_firmware = false
+
+[verity]
+enable = true
+name = "root"
+
+[network]
+enable = true
+dhcp = true
+timeout_secs = 15
+
+[ssh]
+enable = true
+port = 2222
+# Requires rooster support for loading authorized_keys from the ESP at boot
+# (e.g., PARTLABEL=esp:/unlock/authorized_keys or gpt-auto:esp:/unlock/authorized_keys).
+# Until rooster adds runtime external-device authorized_keys support, mkosi.finalize-rooster
+# passes --ssh-authorized-keys if ROOSTER_SSH_AUTHORIZED_KEYS or mkosi.extra/efi/unlock/authorized_keys exists.
+
+[[mounts]]
+source = "/dev/mapper/var"
+target = "/var"
+fstype = "xfs"
+required = true
