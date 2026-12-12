@@ -87,13 +87,18 @@ jobs:
           sudo rm -rf /var/lib/apt/lists/*
           sudo apt-get update
           
-          PACKAGES=(systemd-boot systemd-repart systemd-ukify python3-pefile binutils mtools erofs-utils xfsprogs policycoreutils gcc)
+          PACKAGES=(systemd-boot systemd-repart systemd-ukify python3-pefile binutils mtools erofs-utils xfsprogs policycoreutils)
           
           sudo apt-get install -d -y "${PACKAGES[@]}"
           sudo apt-get install -y "${PACKAGES[@]}"
 
           # Clean obsolete debs
           sudo apt-get autoclean
+
+      - name: Install Rust compiler
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
 
       - name: Setup Rooster
         env:

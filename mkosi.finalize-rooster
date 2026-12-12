@@ -73,20 +73,18 @@ fi
 WORK_DIR="$(mktemp -d /tmp/rooster-finalize.XXXXXX)"
 trap 'rm -rf "$WORK_DIR"' EXIT
 
-HOOK_SRC="$SRCDIR/rooster/mount-etc-overlay.c"
+HOOK_SRC="$SRCDIR/rooster/mount-etc-overlay.rs"
 HOOK_BIN="$WORK_DIR/mount-etc-overlay"
 
-if ! gcc -O2 -Wall -Wextra -Werror -static -o "$HOOK_BIN" "$HOOK_SRC" 2>/dev/null; then
-    gcc -O2 -Wall -Wextra -Werror -o "$HOOK_BIN" "$HOOK_SRC"
+if ! rustc --edition 2021 -O -D warnings --target x86_64-unknown-linux-musl -C target-feature=+crt-static -o "$HOOK_BIN" "$HOOK_SRC" 2>/dev/null; then
+    rustc --edition 2021 -O -D warnings -o "$HOOK_BIN" "$HOOK_SRC"
 fi
 
 EXTRA_ARGS=()
 if [[ " ${PROFILES:-} " == *" ssh-var-luks "* ]]; then
     ROOSTER_CFG="$SRCDIR/rooster/rooster-ssh-var-luks.toml"
-    if [ -n "${ROOSTER_SSH_AUTHORIZED_KEYS:-}" ] && [ -r "$ROOSTER_SSH_AUTHORIZED_KEYS" ]; then
+    if [ -n "${ROOSTER_SSH_AUTHORIZED_KEYS:-}" ]; then
         EXTRA_ARGS+=(--ssh-authorized-keys "$ROOSTER_SSH_AUTHORIZED_KEYS")
-    elif [ -r "$SRCDIR/mkosi.extra/efi/unlock/authorized_keys" ]; then
-        EXTRA_ARGS+=(--ssh-authorized-keys "$SRCDIR/mkosi.extra/efi/unlock/authorized_keys")
     fi
 else
     ROOSTER_CFG="$SRCDIR/rooster/rooster.toml"
