@@ -1,0 +1,45 @@
+#!/bin/sh
+# Write current systemd-bless-boot status to console issue and MOTD drop-ins.
+set -eu
+
+status=disabled
+if [ -x /usr/lib/systemd/systemd-bless-boot ]; then
+    status=$(/usr/lib/systemd/systemd-bless-boot status 2>/dev/null | head -n 1 || true)
+    [ -n "$status" ] || status=disabled
+fi
+
+case "$status" in
+    good)
+        color=32
+        ;;
+    bad)
+        color=31
+        ;;
+    indeterminate|dirty)
+        color=33
+        ;;
+    *)
+        color=2
+        ;;
+esac
+
+line=$(printf '\033[0;38:2:252:186:3;1;49m▒\033[0m Boot bless status: \033[%sm%s\033[0m' "$color" "$status")
+
+write_file_atomic() {
+    target_path=$1
+    content=$2
+    target_dir=${target_path%/*}
+    mkdir -p "$target_dir"
+    tmp=$(mktemp "${target_dir}/.tmp.XXXXXX")
+    printf '%s\n' "$content" > "$tmp"
+    chmod 0644 "$tmp"
+    mv "$tmp" "$target_path"
+}
+
+write_file_atomic /run/dmfl/bless-status "$status"
+write_file_atomic /run/issue.d/50-bless-boot.issue "$line"
+write_file_atomic /run/motd.d/50-bless-boot "$line"
+
+if command -v agetty >/dev/null 2>&1; then
+    agetty --reload 2>/dev/null || true
+fi

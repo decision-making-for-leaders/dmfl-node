@@ -1,0 +1,11 @@
+[Unit]
+Description=Write systemd-bless-boot status to login greeter
+After=systemd-bless-boot.service iota-boot-health.service boot-complete.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/dmfl-bless-greeter
+
+[Install]
+WantedBy=multi-user.target
