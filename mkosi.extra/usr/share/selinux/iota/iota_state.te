@@ -1,13 +1,15 @@
 module iota_state 1.0;
 
 require {
+    type init_t;
     type sshd_t;
     type var_t;
     type var_lib_t;
+    type systemd_cache_t;
     type sshd_key_t;
     type ssh_home_t;
     type etc_t;
-    class dir { getattr search open read };
+    class dir { add_name create getattr open read remove_name rmdir search setattr write };
     class file { getattr open read };
 }
 
@@ -17,3 +19,6 @@ allow sshd_t sshd_key_t:dir { getattr search open read };
 allow sshd_t sshd_key_t:file { getattr open read };
 allow sshd_t ssh_home_t:dir { getattr search open read };
 allow sshd_t ssh_home_t:file { getattr open read };
+
+# systemd (init_t) creating CacheDirectory=systemd/home for systemd-homed.service
+allow init_t systemd_cache_t:dir { add_name create getattr open read remove_name rmdir search setattr write };
