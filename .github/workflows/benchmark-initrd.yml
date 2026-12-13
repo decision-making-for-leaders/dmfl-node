@@ -9,9 +9,9 @@ on:
         default: "5"
         type: string
       rooster_ref:
-        description: Git ref for the rooster initrd build (defaults to dispatched ref)
+        description: Git ref for the rooster initrd build
         required: false
-        default: ""
+        default: "feat/rooster-initrd"
         type: string
       systemd_ref:
         description: Git ref for the systemd initrd baseline build
@@ -54,7 +54,7 @@ jobs:
       - name: Checkout rooster initrd candidate
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.rooster_ref || github.ref }}
+          ref: ${{ inputs.rooster_ref || 'feat/rooster-initrd' }}
           path: bench-work/rooster
           submodules: recursive
 
