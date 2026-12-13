@@ -1,0 +1,32 @@
+compression = "zstd"
+universal = true
+modules = [
+  "overlay",
+  "vfat",
+  "nls_cp437",
+  "nls_iso8859-1",
+  "nls_ascii",
+]
+modules_force_load = ["overlay"]
+mount_timeout_secs = 15
+bundle_firmware = false
+
+[verity]
+enable = true
+name = "root"
+
+[network]
+enable = true
+dhcp = true
+timeout_secs = 15
+
+[ssh]
+enable = true
+port = 2222
+authorized_keys = "gpt-auto:esp:/unlock/authorized_keys"
+
+[[mounts]]
+source = "/dev/mapper/var"
+target = "/var"
+fstype = "xfs"
+required = true

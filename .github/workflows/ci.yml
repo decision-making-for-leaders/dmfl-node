@@ -34,6 +34,26 @@ jobs:
           # Ensure KVM acceleration is accessible
           test -e /dev/kvm && sudo chmod 666 /dev/kvm || true
 
+      - name: Install Rust compiler
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+
+      - name: Setup Rooster
+        env:
+          ROOSTER_VERSION: v0.5.2
+        run: |
+          tmpdir=$(mktemp -d)
+          curl -fsSL "https://github.com/ta-vroom/rooster/releases/download/${ROOSTER_VERSION}/rooster-${ROOSTER_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
+            -o "$tmpdir/rooster.tar.gz"
+          tar -xzf "$tmpdir/rooster.tar.gz" -C "$tmpdir"
+          sudo install -Dm755 "$tmpdir/rooster-${ROOSTER_VERSION}-x86_64-unknown-linux-musl/rooster" /usr/local/bin/rooster
+          sudo install -Dm755 "$tmpdir/rooster-${ROOSTER_VERSION}-x86_64-unknown-linux-musl/rooster-init" /usr/local/lib/rooster/rooster-init
+          rustc --edition 2021 -O -D warnings --target x86_64-unknown-linux-musl -C target-feature=+crt-static \
+            -o "$tmpdir/mount-etc-overlay" rooster/mount-etc-overlay.rs
+          sudo install -Dm755 "$tmpdir/mount-etc-overlay" /usr/local/lib/rooster/mount-etc-overlay
+          rm -rf "$tmpdir"
+
       - name: Prepare SSH Keys, Signing Keys & Test Transfer URLs
         run: ./tests/prepare-ci.sh
 

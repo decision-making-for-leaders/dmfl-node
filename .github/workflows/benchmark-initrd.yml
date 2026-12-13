@@ -1,0 +1,131 @@
+name: Benchmark Initrd (systemd vs rooster)
+
+on:
+  workflow_dispatch:
+    inputs:
+      iterations:
+        description: Number of timed QEMU boot iterations per initrd method
+        required: false
+        default: "5"
+        type: string
+      rooster_ref:
+        description: Git ref for the rooster initrd build (defaults to dispatched ref)
+        required: false
+        default: ""
+        type: string
+      systemd_ref:
+        description: Git ref for the systemd initrd baseline build
+        required: false
+        default: "main"
+        type: string
+      rooster_version:
+        description: Rooster release tag to download
+        required: false
+        default: "v0.5.2"
+        type: string
+      profile:
+        description: mkosi profile to benchmark
+        required: false
+        default: "ssh-var-luks"
+        type: choice
+        options:
+          - ssh-var-luks
+          - none
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  benchmark-initrd:
+    name: Benchmark systemd vs rooster initrd
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout workflow repository
+        uses: actions/checkout@v7
+        with:
+          submodules: false
+
+      - name: Checkout rooster initrd candidate
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.rooster_ref || github.ref }}
+          path: bench-work/rooster
+          submodules: recursive
+
+      - name: Checkout systemd initrd baseline
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.systemd_ref }}
+          path: bench-work/systemd
+          submodules: recursive
+
+      - name: Setup mkosi
+        uses: systemd/mkosi@v27
+
+      - name: Setup QEMU & dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 qemu-utils ovmf systemd-container \
+            systemd-ukify sbsigntool socat openssh-client python3-pip systemd-boot \
+            systemd-repart python3-pefile binutils mtools erofs-utils xfsprogs zstd \
+            dnf policycoreutils
+
+          # Ensure KVM acceleration is accessible
+          test -e /dev/kvm && sudo chmod 666 /dev/kvm || true
+
+      - name: Install Rust compiler
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+
+      - name: Setup Rooster
+        env:
+          ROOSTER_VERSION: ${{ inputs.rooster_version }}
+        run: |
+          tmpdir=$(mktemp -d)
+          curl -fsSL "https://github.com/ta-vroom/rooster/releases/download/${ROOSTER_VERSION}/rooster-${ROOSTER_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
+            -o "$tmpdir/rooster.tar.gz"
+          tar -xzf "$tmpdir/rooster.tar.gz" -C "$tmpdir"
+          sudo install -Dm755 "$tmpdir/rooster-${ROOSTER_VERSION}-x86_64-unknown-linux-musl/rooster" /usr/local/bin/rooster
+          sudo install -Dm755 "$tmpdir/rooster-${ROOSTER_VERSION}-x86_64-unknown-linux-musl/rooster-init" /usr/local/lib/rooster/rooster-init
+          rustc --edition 2021 -O -D warnings --target x86_64-unknown-linux-musl -C target-feature=+crt-static \
+            -o "$tmpdir/mount-etc-overlay" bench-work/rooster/rooster/mount-etc-overlay.rs
+          sudo install -Dm755 "$tmpdir/mount-etc-overlay" /usr/local/lib/rooster/mount-etc-overlay
+          rm -rf "$tmpdir"
+
+      - name: Run initrd benchmark
+        run: |
+          ./tests/bench-initrd.py \
+            --systemd-dir bench-work/systemd \
+            --rooster-dir bench-work/rooster \
+            --iterations "${{ inputs.iterations }}" \
+            --warmup 1 \
+            --profile "${{ inputs.profile }}" \
+            --output-md benchmark-initrd-report.md \
+            --output-json benchmark-initrd-results.json \
+            --logs-dir /tmp/bench-initrd-logs
+
+      - name: Publish benchmark summary
+        if: always() && hashFiles('benchmark-initrd-report.md') != ''
+        run: cat benchmark-initrd-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload benchmark artifacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-initrd
+          if-no-files-found: ignore
+          path: |
+            benchmark-initrd-report.md
+            benchmark-initrd-results.json
+            /tmp/bench-initrd-logs
+
+      - name: Cleanup background processes
+        if: always()
+        run: pkill -f qemu-system-x86_64 || true
