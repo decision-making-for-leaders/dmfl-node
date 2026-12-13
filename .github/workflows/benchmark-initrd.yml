@@ -19,9 +19,9 @@ on:
         default: "main"
         type: string
       rooster_version:
-        description: Rooster release tag to download
+        description: Rooster release tag to download (e.g. v0.6.0 or latest)
         required: false
-        default: "v0.5.2"
+        default: "v0.6.0"
         type: string
       profile:
         description: mkosi profile to benchmark
@@ -79,24 +79,27 @@ jobs:
           # Ensure KVM acceleration is accessible
           test -e /dev/kvm && sudo chmod 666 /dev/kvm || true
 
-      - name: Install Rust compiler
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-unknown-linux-musl
-
       - name: Setup Rooster
         env:
           ROOSTER_VERSION: ${{ inputs.rooster_version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
+          rooster_version="$ROOSTER_VERSION"
+          if [ "$rooster_version" = "latest" ]; then
+            rooster_version="$(curl -fsSL \
+              -H "Accept: application/vnd.github+json" \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              "https://api.github.com/repos/ta-vroom/rooster/releases/latest" \
+              | jq -r '.tag_name')"
+          fi
+          url="https://github.com/ta-vroom/rooster/releases/download/${rooster_version}/rooster-${rooster_version}-x86_64-unknown-linux-musl.tar.gz"
+          echo "Downloading rooster from: $url"
           tmpdir=$(mktemp -d)
-          curl -fsSL "https://github.com/ta-vroom/rooster/releases/download/${ROOSTER_VERSION}/rooster-${ROOSTER_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
-            -o "$tmpdir/rooster.tar.gz"
+          curl -fsSL "$url" -o "$tmpdir/rooster.tar.gz"
           tar -xzf "$tmpdir/rooster.tar.gz" -C "$tmpdir"
-          sudo install -Dm755 "$tmpdir/rooster-${ROOSTER_VERSION}-x86_64-unknown-linux-musl/rooster" /usr/local/bin/rooster
-          sudo install -Dm755 "$tmpdir/rooster-${ROOSTER_VERSION}-x86_64-unknown-linux-musl/rooster-init" /usr/local/lib/rooster/rooster-init
-          rustc --edition 2021 -O -D warnings --target x86_64-unknown-linux-musl -C target-feature=+crt-static \
-            -o "$tmpdir/mount-etc-overlay" bench-work/rooster/rooster/mount-etc-overlay.rs
-          sudo install -Dm755 "$tmpdir/mount-etc-overlay" /usr/local/lib/rooster/mount-etc-overlay
+          sudo install -Dm755 "$tmpdir/rooster-${rooster_version}-x86_64-unknown-linux-musl/rooster" /usr/local/bin/rooster
+          sudo install -Dm755 "$tmpdir/rooster-${rooster_version}-x86_64-unknown-linux-musl/rooster-init" /usr/local/lib/rooster/rooster-init
           rm -rf "$tmpdir"
 
       - name: Run initrd benchmark
