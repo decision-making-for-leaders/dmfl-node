@@ -294,6 +294,9 @@ def prepare_candidate(
         "uki_size_bytes": uki_size_bytes,
         "initrd_section_bytes": initrd_section_bytes,
         "systemd_analyze": None,
+        "systemd_analyze_blame": None,
+        "systemd_analyze_critical_chain": None,
+        "systemd_analyze_from_timed": False,
         "runs": [],
     }
 
@@ -459,7 +462,33 @@ def fetch_systemd_timestamps(
 
 def fetch_systemd_analyze() -> str | None:
     res = subprocess.run(
-        [*ssh_base_args(), "systemd-analyze"],
+        [*ssh_base_args(), "SYSTEMD_COLORS=0 systemd-analyze --no-pager"],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if res.returncode == 0 and res.stdout.strip():
+        return res.stdout.strip()
+    return None
+
+
+def fetch_systemd_analyze_blame(limit: int = 25) -> str | None:
+    res = subprocess.run(
+        [*ssh_base_args(), "SYSTEMD_COLORS=0 systemd-analyze blame --no-pager"],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if res.returncode == 0:
+        lines = [line for line in res.stdout.splitlines() if line.strip()]
+        if lines:
+            return "\n".join(lines[:limit])
+    return None
+
+
+def fetch_systemd_analyze_critical_chain() -> str | None:
+    res = subprocess.run(
+        [*ssh_base_args(), "SYSTEMD_COLORS=0 systemd-analyze critical-chain --no-pager"],
         text=True,
         capture_output=True,
         check=False,
@@ -494,6 +523,8 @@ def run_single_boot(
     profile: str,
     logs_dir: Path,
     work_dir: Path,
+    *,
+    is_warmup: bool = False,
 ) -> dict[str, Any]:
     name = cand["name"]
     serial_log = logs_dir / f"{name}-iter{run_idx}.log"
@@ -551,8 +582,13 @@ def run_single_boot(
 
         t_ssh_ready = wait_guest_ssh(serial_log)
         ts = fetch_systemd_timestamps(serial_log)
-        if cand["systemd_analyze"] is None:
+        if not is_warmup and not cand.get("systemd_analyze_from_timed"):
             cand["systemd_analyze"] = fetch_systemd_analyze()
+            cand["systemd_analyze_blame"] = fetch_systemd_analyze_blame()
+            cand["systemd_analyze_critical_chain"] = (
+                fetch_systemd_analyze_critical_chain()
+            )
+            cand["systemd_analyze_from_timed"] = True
 
         poweroff_qemu(proc)
     finally:
@@ -751,6 +787,27 @@ def build_report(
             )
     lines.extend(["", "</details>", ""])
 
+    if any(
+        c.get("systemd_analyze_critical_chain") or c.get("systemd_analyze_blame")
+        for c in (systemd_cand, rooster_cand)
+    ):
+        lines.extend(
+            [
+                "<details>",
+                "<summary>systemd-analyze critical-chain & blame (first timed run)</summary>",
+                "",
+            ]
+        )
+        for cand_label, cand in (("systemd", systemd_cand), ("rooster", rooster_cand)):
+            chain = cand.get("systemd_analyze_critical_chain")
+            if chain:
+                lines.extend([f"### {cand_label} critical-chain", "", "```text", chain, "```", ""])
+        for cand_label, cand in (("systemd", systemd_cand), ("rooster", rooster_cand)):
+            blame = cand.get("systemd_analyze_blame")
+            if blame:
+                lines.extend([f"### {cand_label} blame (top 25)", "", "```text", blame, "```", ""])
+        lines.extend(["</details>", ""])
+
     json_payload: dict[str, Any] = {
         "config": {
             "profile": profile,
@@ -766,6 +823,10 @@ def build_report(
                 "uki_size_bytes": systemd_cand["uki_size_bytes"],
                 "initrd_section_bytes": systemd_cand["initrd_section_bytes"],
                 "systemd_analyze": systemd_cand["systemd_analyze"],
+                "systemd_analyze_blame": systemd_cand.get("systemd_analyze_blame"),
+                "systemd_analyze_critical_chain": systemd_cand.get(
+                    "systemd_analyze_critical_chain"
+                ),
                 "summary": summary["systemd"],
                 "runs": systemd_cand["runs"],
             },
@@ -776,6 +837,10 @@ def build_report(
                 "uki_size_bytes": rooster_cand["uki_size_bytes"],
                 "initrd_section_bytes": rooster_cand["initrd_section_bytes"],
                 "systemd_analyze": rooster_cand["systemd_analyze"],
+                "systemd_analyze_blame": rooster_cand.get("systemd_analyze_blame"),
+                "systemd_analyze_critical_chain": rooster_cand.get(
+                    "systemd_analyze_critical_chain"
+                ),
                 "summary": summary["rooster"],
                 "runs": rooster_cand["runs"],
             },
@@ -856,7 +921,12 @@ def main() -> int:
                     flush=True,
                 )
                 metrics = run_single_boot(
-                    cand, run_idx, args.profile, args.logs_dir, work_dir
+                    cand,
+                    run_idx,
+                    args.profile,
+                    args.logs_dir,
+                    work_dir,
+                    is_warmup=(run_idx < args.warmup),
                 )
                 print(
                     f"[{cand['name']} run {run_idx + 1}] pre_userspace={fmt_ms(metrics['pre_userspace_ms'])} "
