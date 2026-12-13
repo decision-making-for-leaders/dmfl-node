@@ -128,9 +128,9 @@ capture_guest_diagnostics() {
     getenforce || true
     ausearch -m avc -ts boot 2>/dev/null || grep -i avc /var/log/audit/audit.log 2>/dev/null || journalctl -b | grep -i avc || true
     echo "==== SELinux labels (/var, /etc, /run) ===="
-    ls -ldZ /var /var/lib/iota /var/lib/ssh /var/lib/credstore.encrypted /etc /run /run/.etc-overlay /run/dbus 2>/dev/null || true
+    ls -ldZ /var /var/lib/iota /var/lib/ssh /var/lib/credstore.encrypted /etc /run /run/.etc-overlay /run/.rooster-overlay /run/dbus 2>/dev/null || true
     echo "==== volatile /etc upperdir diff ===="
-    find /run/.etc-overlay/upper -maxdepth 4 -ls 2>/dev/null || true
+    find /run/.etc-overlay/upper /run/.rooster-overlay/*/upper -maxdepth 4 -ls 2>/dev/null || true
     echo "==== iota site & health status ===="
     /usr/libexec/iota-site status 2>/dev/null || true
     systemctl status iota-boot-health.service iota-site-apply.service iota-ssh-hostkeys.service --no-pager -l || true
@@ -252,6 +252,6 @@ verify_mounts_and_selinux() {
     ssh_guest 'test "$(findmnt -n -o SOURCE /var)" = "$(blkid -t PARTLABEL=var -o device)"'
   fi
   ssh_guest 'test "$(findmnt -n -o FSTYPE /etc)" = "overlay"'
-  ssh_guest 'findmnt -n -o OPTIONS /etc | grep -qF "upperdir=/run/.etc-overlay/upper"'
+  ssh_guest 'findmnt -n -o OPTIONS /etc | grep -qE "upperdir=/run/\.(etc|rooster)-overlay(/|/[0-9]+/)upper"'
   ssh_guest 'getenforce | grep -qx Enforcing'
 }

@@ -54,18 +54,6 @@ resolve_rooster_init_bin() {
     return 1
 }
 
-resolve_hook_bin() {
-    if [ -n "${ROOSTER_HOOK_BIN:-}" ] && [ -x "$ROOSTER_HOOK_BIN" ]; then
-        printf '%s\n' "$ROOSTER_HOOK_BIN"
-        return 0
-    fi
-    if [ -x /usr/local/lib/rooster/mount-etc-overlay ]; then
-        printf '%s\n' /usr/local/lib/rooster/mount-etc-overlay
-        return 0
-    fi
-    return 1
-}
-
 if ! ROOSTER_BIN="$(resolve_rooster_bin)"; then
     cat >&2 <<'EOF'
 ERROR: could not locate 'rooster' binary.
@@ -82,34 +70,14 @@ EOF
     exit 1
 fi
 
-WORK_DIR="$(mktemp -d /tmp/rooster-finalize.XXXXXX)"
-trap 'rm -rf "$WORK_DIR"' EXIT
-
-if HOOK_BIN="$(resolve_hook_bin)"; then
-    :
-else
-    if ! command -v rustc >/dev/null 2>&1; then
-        cat >&2 <<'EOF'
-ERROR: could not locate pre-built 'mount-etc-overlay' hook or 'rustc'.
-Install static musl 'mount-etc-overlay' to /usr/local/lib/rooster/mount-etc-overlay, set ROOSTER_HOOK_BIN=/path/to/mount-etc-overlay, or make 'rustc' available in the mkosi sandbox.
-EOF
-        exit 1
-    fi
-    HOOK_SRC="$SRCDIR/rooster/mount-etc-overlay.rs"
-    HOOK_BIN="$WORK_DIR/mount-etc-overlay"
-    if ! rustc --edition 2021 -O -D warnings --target x86_64-unknown-linux-musl -C target-feature=+crt-static -o "$HOOK_BIN" "$HOOK_SRC" 2>/dev/null; then
-        rustc --edition 2021 -O -D warnings -o "$HOOK_BIN" "$HOOK_SRC"
-    fi
-fi
-
 EXTRA_ARGS=()
 if [[ " ${PROFILES:-} " == *" ssh-var-luks "* ]]; then
-    ROOSTER_CFG="$SRCDIR/rooster/rooster-ssh-var-luks.toml"
+    ROOSTER_CFG="$SRCDIR/rooster-ssh-var-luks.toml"
     if [ -n "${ROOSTER_SSH_AUTHORIZED_KEYS:-}" ]; then
         EXTRA_ARGS+=(--ssh-authorized-keys "$ROOSTER_SSH_AUTHORIZED_KEYS")
     fi
 else
-    ROOSTER_CFG="$SRCDIR/rooster/rooster.toml"
+    ROOSTER_CFG="$SRCDIR/rooster.toml"
 fi
 
 mkdir -p "$ARTIFACTDIR/io.mkosi.initrd"
@@ -121,5 +89,4 @@ mkdir -p "$ARTIFACTDIR/io.mkosi.initrd"
     --kernel "$KVER" \
     --modules-dir "$BUILDROOT/usr/lib/modules/$KVER" \
     --firmware-dir "$BUILDROOT/usr/lib/firmware" \
-    --pre-switch-root-hook "$HOOK_BIN:usr/libexec/mount-etc-overlay" \
     "${EXTRA_ARGS[@]}"
