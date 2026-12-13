@@ -247,7 +247,7 @@ wait_boot_health() {
 
 verify_mounts_and_selinux() {
   if [ "${SSH_VAR_LUKS:-false}" = "true" ]; then
-    ssh_guest 'test "$(findmnt -n -o SOURCE /var)" = "/dev/mapper/var"'
+    ssh_guest 'test "$(readlink -f "$(findmnt -n -o SOURCE /var)")" = "$(readlink -f /dev/mapper/var)"'
   else
     ssh_guest 'test "$(findmnt -n -o SOURCE /var)" = "$(blkid -t PARTLABEL=var -o device)"'
   fi
