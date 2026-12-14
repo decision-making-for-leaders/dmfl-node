@@ -219,6 +219,8 @@ def prepare_candidate(
     work_dir: Path,
     ssh_pub_key: Path,
     profile: str,
+    *,
+    rooster_debug: bool = False,
 ) -> dict[str, Any]:
     print(f"\n=== Preparing candidate: {name} ({repo_dir}) ===", flush=True)
     sha = get_git_short_sha(repo_dir)
@@ -245,8 +247,13 @@ def prepare_candidate(
 
     conf_d = repo_dir / "mkosi.conf.d"
     conf_d.mkdir(parents=True, exist_ok=True)
+    cmdline = (
+        "console=ttyS0,115200n8 rooster.debug"
+        if (name == "rooster" and rooster_debug)
+        else "console=ttyS0,115200n8"
+    )
     (conf_d / "99-bench.conf").write_text(
-        "[Content]\nKernelCommandLine=console=ttyS0,115200n8\n",
+        f"[Content]\nKernelCommandLine={cmdline}\n",
         encoding="utf-8",
     )
 
@@ -296,6 +303,7 @@ def prepare_candidate(
         "systemd_analyze": None,
         "systemd_analyze_blame": None,
         "systemd_analyze_critical_chain": None,
+        "rooster_timings": None,
         "systemd_analyze_from_timed": False,
         "runs": [],
     }
@@ -498,6 +506,22 @@ def fetch_systemd_analyze_critical_chain() -> str | None:
     return None
 
 
+def fetch_rooster_timings() -> str | None:
+    res = subprocess.run(
+        [*ssh_base_args(), "dmesg || journalctl -k --no-pager"],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if res.returncode == 0:
+        lines = [
+            line for line in res.stdout.splitlines() if "rooster: timing:" in line
+        ]
+        if lines:
+            return "\n".join(lines)
+    return None
+
+
 def poweroff_qemu(proc: subprocess.Popen[bytes]) -> None:
     subprocess.run(
         [*ssh_base_args(), "systemctl poweroff"],
@@ -588,6 +612,8 @@ def run_single_boot(
             cand["systemd_analyze_critical_chain"] = (
                 fetch_systemd_analyze_critical_chain()
             )
+            if name == "rooster":
+                cand["rooster_timings"] = fetch_rooster_timings()
             cand["systemd_analyze_from_timed"] = True
 
         poweroff_qemu(proc)
@@ -808,6 +834,21 @@ def build_report(
                 lines.extend([f"### {cand_label} blame (top 25)", "", "```text", blame, "```", ""])
         lines.extend(["</details>", ""])
 
+    if rooster_cand.get("rooster_timings"):
+        lines.extend(
+            [
+                "<details open>",
+                "<summary>rooster: timing: breakdown (first timed run)</summary>",
+                "",
+                "```text",
+                rooster_cand["rooster_timings"],
+                "```",
+                "",
+                "</details>",
+                "",
+            ]
+        )
+
     json_payload: dict[str, Any] = {
         "config": {
             "profile": profile,
@@ -841,6 +882,7 @@ def build_report(
                 "systemd_analyze_critical_chain": rooster_cand.get(
                     "systemd_analyze_critical_chain"
                 ),
+                "rooster_timings": rooster_cand.get("rooster_timings"),
                 "summary": summary["rooster"],
                 "runs": rooster_cand["runs"],
             },
@@ -864,6 +906,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output-json", required=True, type=Path)
     parser.add_argument(
         "--logs-dir", type=Path, default=Path("/tmp/bench-initrd-logs")
+    )
+    parser.add_argument(
+        "--rooster-debug",
+        action="store_true",
+        default=False,
+        help="Pass rooster.debug on the rooster candidate kernel cmdline and capture rooster: timing: lines from dmesg",
     )
     return parser.parse_args()
 
@@ -904,7 +952,12 @@ def main() -> int:
             "systemd", systemd_dir, work_dir, ssh_pub_key, args.profile
         )
         rooster_cand = prepare_candidate(
-            "rooster", rooster_dir, work_dir, ssh_pub_key, args.profile
+            "rooster",
+            rooster_dir,
+            work_dir,
+            ssh_pub_key,
+            args.profile,
+            rooster_debug=args.rooster_debug,
         )
 
         total_runs = args.warmup + args.iterations
