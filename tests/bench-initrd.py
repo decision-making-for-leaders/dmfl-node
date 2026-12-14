@@ -248,7 +248,7 @@ def prepare_candidate(
     conf_d = repo_dir / "mkosi.conf.d"
     conf_d.mkdir(parents=True, exist_ok=True)
     cmdline = (
-        "console=ttyS0,115200n8 rooster.debug"
+        "console=ttyS0,115200n8 rooster.debug printk.devkmsg=on"
         if (name == "rooster" and rooster_debug)
         else "console=ttyS0,115200n8"
     )
