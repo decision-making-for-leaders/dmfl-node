@@ -80,6 +80,10 @@ else
     ROOSTER_CFG="$SRCDIR/rooster.toml"
 fi
 
+if [ -n "${ROOSTER_COMPRESSION_LEVEL:-}" ]; then
+    EXTRA_ARGS+=(--compression-level "$ROOSTER_COMPRESSION_LEVEL")
+fi
+
 mkdir -p "$ARTIFACTDIR/io.mkosi.initrd"
 
 "$ROOSTER_BIN" build \
