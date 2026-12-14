@@ -29,6 +29,7 @@ name = "root"
 enable = true
 dhcp = true
 timeout_secs = 15
+teardown = false
 
 [ssh]
 enable = true
