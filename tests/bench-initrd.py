@@ -305,6 +305,11 @@ def prepare_candidate(
         "systemd_analyze_critical_chain": None,
         "rooster_timings": None,
         "systemd_analyze_from_timed": False,
+        "worst_userspace_iter": None,
+        "worst_userspace_ms": None,
+        "worst_systemd_analyze": None,
+        "worst_systemd_analyze_blame": None,
+        "worst_systemd_analyze_critical_chain": None,
         "runs": [],
     }
 
@@ -606,15 +611,32 @@ def run_single_boot(
 
         t_ssh_ready = wait_guest_ssh(serial_log)
         ts = fetch_systemd_timestamps(serial_log)
-        if not is_warmup and not cand.get("systemd_analyze_from_timed"):
-            cand["systemd_analyze"] = fetch_systemd_analyze()
-            cand["systemd_analyze_blame"] = fetch_systemd_analyze_blame()
-            cand["systemd_analyze_critical_chain"] = (
-                fetch_systemd_analyze_critical_chain()
-            )
-            if name == "rooster":
-                cand["rooster_timings"] = fetch_rooster_timings()
-            cand["systemd_analyze_from_timed"] = True
+        userspace_us = ts["UserspaceTimestampMonotonic"]
+        initrd_us = ts["InitRDTimestampMonotonic"]
+        finish_us = ts["FinishTimestampMonotonic"]
+        userspace_ms = (finish_us - userspace_us) / 1000.0
+
+        if not is_warmup:
+            is_first = not cand.get("systemd_analyze_from_timed")
+            prev_worst = cand.get("worst_userspace_ms")
+            is_worst = prev_worst is None or userspace_ms > prev_worst
+            if is_first or is_worst:
+                analyze_out = fetch_systemd_analyze()
+                blame_out = fetch_systemd_analyze_blame()
+                chain_out = fetch_systemd_analyze_critical_chain()
+                if is_first:
+                    cand["systemd_analyze"] = analyze_out
+                    cand["systemd_analyze_blame"] = blame_out
+                    cand["systemd_analyze_critical_chain"] = chain_out
+                    if name == "rooster":
+                        cand["rooster_timings"] = fetch_rooster_timings()
+                    cand["systemd_analyze_from_timed"] = True
+                if is_worst:
+                    cand["worst_userspace_iter"] = run_idx
+                    cand["worst_userspace_ms"] = userspace_ms
+                    cand["worst_systemd_analyze"] = analyze_out
+                    cand["worst_systemd_analyze_blame"] = blame_out
+                    cand["worst_systemd_analyze_critical_chain"] = chain_out
 
         poweroff_qemu(proc)
     finally:
@@ -628,17 +650,13 @@ def run_single_boot(
         if serial_sock.exists():
             serial_sock.unlink()
 
-    userspace_us = ts["UserspaceTimestampMonotonic"]
-    initrd_us = ts["InitRDTimestampMonotonic"]
-    finish_us = ts["FinishTimestampMonotonic"]
-
     metrics: dict[str, Any] = {
         "iter": run_idx,
         "pre_userspace_ms": userspace_us / 1000.0,
         "initrd_systemd_ms": (
             (userspace_us - initrd_us) / 1000.0 if initrd_us > 0 else None
         ),
-        "userspace_ms": (finish_us - userspace_us) / 1000.0,
+        "userspace_ms": userspace_ms,
         "kernel_to_finish_ms": finish_us / 1000.0,
         "host_unlock_prompt_ms": (
             (t_unlock_prompt - t_start) * 1000.0 if t_unlock_prompt is not None else None
@@ -834,6 +852,49 @@ def build_report(
                 lines.extend([f"### {cand_label} blame (top 25)", "", "```text", blame, "```", ""])
         lines.extend(["</details>", ""])
 
+    if any(
+        c.get("worst_systemd_analyze_critical_chain")
+        or c.get("worst_systemd_analyze_blame")
+        for c in (systemd_cand, rooster_cand)
+    ):
+        lines.extend(
+            [
+                "<details>",
+                "<summary>systemd-analyze critical-chain & blame (slowest userspace run)</summary>",
+                "",
+            ]
+        )
+        for cand_label, cand in (("systemd", systemd_cand), ("rooster", rooster_cand)):
+            worst_iter = cand.get("worst_userspace_iter")
+            worst_ms = cand.get("worst_userspace_ms")
+            worst_analyze = cand.get("worst_systemd_analyze")
+            chain = cand.get("worst_systemd_analyze_critical_chain")
+            if chain:
+                lines.append(
+                    f"### {cand_label} critical-chain (iter {worst_iter}, userspace {fmt_ms(worst_ms)})"
+                )
+                lines.append("")
+                if worst_analyze:
+                    lines.append(f"- **systemd-analyze**: `{worst_analyze}`")
+                    lines.append("")
+                lines.extend(["```text", chain, "```", ""])
+        for cand_label, cand in (("systemd", systemd_cand), ("rooster", rooster_cand)):
+            worst_iter = cand.get("worst_userspace_iter")
+            worst_ms = cand.get("worst_userspace_ms")
+            blame = cand.get("worst_systemd_analyze_blame")
+            if blame:
+                lines.extend(
+                    [
+                        f"### {cand_label} blame (top 25, iter {worst_iter}, userspace {fmt_ms(worst_ms)})",
+                        "",
+                        "```text",
+                        blame,
+                        "```",
+                        "",
+                    ]
+                )
+        lines.extend(["</details>", ""])
+
     if rooster_cand.get("rooster_timings"):
         lines.extend(
             [
@@ -868,6 +929,15 @@ def build_report(
                 "systemd_analyze_critical_chain": systemd_cand.get(
                     "systemd_analyze_critical_chain"
                 ),
+                "worst_userspace_iter": systemd_cand.get("worst_userspace_iter"),
+                "worst_userspace_ms": systemd_cand.get("worst_userspace_ms"),
+                "worst_systemd_analyze": systemd_cand.get("worst_systemd_analyze"),
+                "worst_systemd_analyze_blame": systemd_cand.get(
+                    "worst_systemd_analyze_blame"
+                ),
+                "worst_systemd_analyze_critical_chain": systemd_cand.get(
+                    "worst_systemd_analyze_critical_chain"
+                ),
                 "summary": summary["systemd"],
                 "runs": systemd_cand["runs"],
             },
@@ -881,6 +951,15 @@ def build_report(
                 "systemd_analyze_blame": rooster_cand.get("systemd_analyze_blame"),
                 "systemd_analyze_critical_chain": rooster_cand.get(
                     "systemd_analyze_critical_chain"
+                ),
+                "worst_userspace_iter": rooster_cand.get("worst_userspace_iter"),
+                "worst_userspace_ms": rooster_cand.get("worst_userspace_ms"),
+                "worst_systemd_analyze": rooster_cand.get("worst_systemd_analyze"),
+                "worst_systemd_analyze_blame": rooster_cand.get(
+                    "worst_systemd_analyze_blame"
+                ),
+                "worst_systemd_analyze_critical_chain": rooster_cand.get(
+                    "worst_systemd_analyze_critical_chain"
                 ),
                 "rooster_timings": rooster_cand.get("rooster_timings"),
                 "summary": summary["rooster"],
