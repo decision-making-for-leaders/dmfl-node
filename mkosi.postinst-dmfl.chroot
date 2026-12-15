@@ -82,3 +82,8 @@ for pam_file in system-auth password-auth; do
         rm -f "$tmp"
     fi
 done
+
+if ! grep -Eq '^[[:space:]]*group:.*\[SUCCESS=merge\].*systemd' /etc/nsswitch.conf; then
+    echo "ERROR: /etc/nsswitch.conf is missing [SUCCESS=merge] systemd for group" >&2
+    exit 1
+fi
