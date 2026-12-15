@@ -21,9 +21,6 @@ if [ -f /etc/ssh/sshd_config ]; then
     sed -i -E 's|^([[:space:]]*HostKey[[:space:]]+/etc/ssh/ssh_host_)|#\1|' /etc/ssh/sshd_config
 fi
 
-mkdir -p /etc/systemd/system
-ln -sf /dev/null /etc/systemd/system/sshd-keygen.target
-ln -sf /dev/null /etc/systemd/system/systemd-machine-id-commit.service
 
 # Wire systemd-homed into PAM and NSS (iota/mkosi.postinst.chroot already moved /etc/pam.d -> /usr/lib/pam.d).
 if [ ! -x /usr/lib/systemd/systemd-homed ]; then
@@ -85,21 +82,3 @@ for pam_file in system-auth password-auth; do
         rm -f "$tmp"
     fi
 done
-
-nsswitch_target=$(readlink -f /etc/nsswitch.conf)
-if [ ! -f "$nsswitch_target" ]; then
-    echo "ERROR: /etc/nsswitch.conf target not found: $nsswitch_target" >&2
-    exit 1
-fi
-tmp=$(mktemp)
-awk '
-    /^[[:space:]]*(passwd|group|shadow):/ {
-        if ($0 !~ /(^|[[:space:]])systemd([[:space:]]|$)/) {
-            sub(/[[:space:]]*$/, "")
-            $0 = $0 " systemd"
-        }
-    }
-    { print }
-' "$nsswitch_target" > "$tmp"
-cat "$tmp" > "$nsswitch_target"
-rm -f "$tmp"
