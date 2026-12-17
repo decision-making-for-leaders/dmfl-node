@@ -1,0 +1,24 @@
+[Unit]
+Description=DMFL CrowdSec Security Engine
+After=network-online.target dmfl-network.service nginx.service
+Wants=network-online.target
+ConditionPathExists=/var/lib/dmfl/secrets/crowdsec.env
+
+[Container]
+Image=docker.io/crowdsecurity/crowdsec:latest
+ContainerName=crowdsec
+Network=dmfl.network
+Environment=COLLECTIONS=crowdsecurity/nginx crowdsecurity/http-cve
+EnvironmentFile=/var/lib/dmfl/secrets/crowdsec.env
+Volume=/usr/share/dmfl/crowdsec/acquis.d/nginx.yaml:/etc/crowdsec/acquis.d/nginx.yaml:ro
+Volume=/var/lib/dmfl/crowdsec/config:/etc/crowdsec:Z
+Volume=/var/lib/dmfl/crowdsec/data:/var/lib/crowdsec/data:Z
+Volume=/var/lib/dmfl/nginx/logs:/var/log/nginx:ro,z
+AutoUpdate=registry
+
+[Service]
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=default.target

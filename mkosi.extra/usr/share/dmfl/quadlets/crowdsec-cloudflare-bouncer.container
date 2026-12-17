@@ -1,0 +1,22 @@
+[Unit]
+Description=DMFL CrowdSec Cloudflare Bouncer
+After=network-online.target dmfl-network.service crowdsec.service
+Wants=network-online.target
+Requires=crowdsec.service
+ConditionPathExists=/var/lib/dmfl/crowdsec/bouncer/crowdsec-cloudflare-bouncer.yaml
+ConditionPathExists=/var/lib/dmfl/secrets/crowdsec-bouncer.env
+
+[Container]
+Image=docker.io/crowdsecurity/cloudflare-bouncer:latest
+ContainerName=crowdsec-cloudflare-bouncer
+Network=dmfl.network
+EnvironmentFile=/var/lib/dmfl/secrets/crowdsec-bouncer.env
+Volume=/var/lib/dmfl/crowdsec/bouncer/crowdsec-cloudflare-bouncer.yaml:/etc/crowdsec/bouncers/crowdsec-cloudflare-bouncer.yaml:ro,Z
+AutoUpdate=registry
+
+[Service]
+Restart=on-failure
+RestartSec=10s
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,6 @@
+[Unit]
+Description=DMFL Internal Container Network
+
+[Network]
+NetworkName=dmfl
+Subnet=10.89.10.0/24

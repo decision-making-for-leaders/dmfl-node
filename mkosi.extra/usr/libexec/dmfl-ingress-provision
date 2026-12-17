@@ -1,0 +1,202 @@
+#!/bin/sh
+# Provision Tier 1 secrets and Cloudflare bouncer config for the dmfl
+# rootless Podman ingress stack (cloudflared + nginx + crowdsec).
+#
+#   dmfl-ingress-provision [--tunnel-token <token>] [--cf-api-token <token>] [--rotate-lapi-key]
+#
+# Tokens may also be supplied via TUNNEL_TOKEN and CLOUDFLARE_API_TOKEN.
+set -eu
+
+SECRETS_DIR=/var/lib/dmfl/secrets
+CLOUDFLARED_ENV="$SECRETS_DIR/cloudflared.env"
+CROWDSEC_ENV="$SECRETS_DIR/crowdsec.env"
+BOUNCER_ENV="$SECRETS_DIR/crowdsec-bouncer.env"
+BOUNCER_DIR=/var/lib/dmfl/crowdsec/bouncer
+BOUNCER_YAML="$BOUNCER_DIR/crowdsec-cloudflare-bouncer.yaml"
+SITES_DIR=/var/lib/dmfl/nginx/sites.d
+BOUNCER_IMAGE=docker.io/crowdsecurity/cloudflare-bouncer:latest
+
+usage() {
+    cat >&2 <<EOF
+Usage: $0 [--tunnel-token <token>] [--cf-api-token <token>] [--rotate-lapi-key]
+
+Provisions Tier 1 secrets under $SECRETS_DIR and generates
+$BOUNCER_YAML for the dmfl rootless Podman stack.
+
+Options:
+  --tunnel-token <token>   Cloudflare Tunnel token (or set TUNNEL_TOKEN)
+  --cf-api-token <token>   Cloudflare API token for CrowdSec bouncer (or set CLOUDFLARE_API_TOKEN)
+  --rotate-lapi-key        Regenerate the CrowdSec LAPI bouncer key
+  -h, --help               Show this help message
+EOF
+    exit 2
+}
+
+tunnel_token=${TUNNEL_TOKEN:-}
+cf_api_token=${CLOUDFLARE_API_TOKEN:-}
+rotate_lapi_key=no
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --tunnel-token)
+            [ $# -ge 2 ] || usage
+            tunnel_token=$2
+            shift
+            ;;
+        --tunnel-token=*)
+            tunnel_token=${1#--tunnel-token=}
+            ;;
+        --cf-api-token)
+            [ $# -ge 2 ] || usage
+            cf_api_token=$2
+            shift
+            ;;
+        --cf-api-token=*)
+            cf_api_token=${1#--cf-api-token=}
+            ;;
+        --rotate-lapi-key)
+            rotate_lapi_key=yes
+            ;;
+        -h|--help)
+            usage
+            ;;
+        *)
+            usage
+            ;;
+    esac
+    shift
+done
+
+if [ "$(id -u)" -ne 0 ]; then
+    echo "error: must be run as root" >&2
+    exit 1
+fi
+
+if ! id dmfl >/dev/null 2>&1; then
+    echo "error: dmfl user does not exist" >&2
+    exit 1
+fi
+
+if [ -z "$cf_api_token" ] && [ "$rotate_lapi_key" = yes ] && [ -r "$BOUNCER_ENV" ]; then
+    cf_api_token=$(sed -n 's/^CLOUDFLARE_API_TOKEN=//p' "$BOUNCER_ENV" | head -n 1 || true)
+fi
+
+if [ -z "$tunnel_token" ] && [ -z "$cf_api_token" ]; then
+    echo "error: supply --tunnel-token and/or --cf-api-token (or TUNNEL_TOKEN / CLOUDFLARE_API_TOKEN)" >&2
+    usage
+fi
+
+umask 077
+
+install -d -m 0700 -o dmfl -g dmfl "$SECRETS_DIR"
+install -d -m 0750 -o dmfl -g dmfl "$BOUNCER_DIR"
+
+write_dmfl_file() {
+    target=$1
+    mode=$2
+    src=$3
+    target_dir=${target%/*}
+    tmp=$(mktemp "${target_dir}/.tmp.XXXXXX")
+    cp "$src" "$tmp"
+    chown dmfl:dmfl "$tmp"
+    chmod "$mode" "$tmp"
+    mv "$tmp" "$target"
+}
+
+if [ -n "$tunnel_token" ]; then
+    tmp_cf=$(mktemp)
+    trap 'rm -f "$tmp_cf"' EXIT
+    printf 'TUNNEL_TOKEN=%s\n' "$tunnel_token" > "$tmp_cf"
+    write_dmfl_file "$CLOUDFLARED_ENV" 0600 "$tmp_cf"
+    rm -f "$tmp_cf"
+    trap - EXIT
+    echo "Wrote $CLOUDFLARED_ENV"
+fi
+
+if [ -n "$cf_api_token" ]; then
+    lapi_key=""
+    if [ "$rotate_lapi_key" = no ] && [ -r "$CROWDSEC_ENV" ]; then
+        lapi_key=$(sed -n 's/^BOUNCER_KEY_cloudflare=//p' "$CROWDSEC_ENV" | head -n 1 || true)
+    fi
+    if [ -z "$lapi_key" ]; then
+        lapi_key=$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')
+    fi
+
+    tmp_cs=$(mktemp)
+    tmp_be=$(mktemp)
+    tmp_raw_yaml=$(mktemp)
+    tmp_yaml=$(mktemp)
+    trap 'rm -f "$tmp_cs" "$tmp_be" "$tmp_raw_yaml" "$tmp_yaml"' EXIT
+
+    printf 'BOUNCER_KEY_cloudflare=%s\n' "$lapi_key" > "$tmp_cs"
+    write_dmfl_file "$CROWDSEC_ENV" 0600 "$tmp_cs"
+
+    printf 'CROWDSEC_LAPI_KEY=%s\nCLOUDFLARE_API_TOKEN=%s\n' "$lapi_key" "$cf_api_token" > "$tmp_be"
+    write_dmfl_file "$BOUNCER_ENV" 0600 "$tmp_be"
+
+    echo "Generating Cloudflare bouncer configuration via $BOUNCER_IMAGE..."
+    runuser -u dmfl -- podman run --rm "$BOUNCER_IMAGE" -g "$cf_api_token" > "$tmp_raw_yaml"
+
+    CF_TOKEN="$cf_api_token" awk '
+        BEGIN {
+            tok = ENVIRON["CF_TOKEN"]
+            tok_len = length(tok)
+            saw_url = 0
+            saw_key = 0
+            saw_log = 0
+        }
+        {
+            line = $0
+            if (tok_len > 0) {
+                out = ""
+                while ((pos = index(line, tok)) > 0) {
+                    out = out substr(line, 1, pos - 1) "${CLOUDFLARE_API_TOKEN}"
+                    line = substr(line, pos + tok_len)
+                }
+                line = out line
+            }
+            if (line ~ /^[[:space:]]*#?[[:space:]]*crowdsec_lapi_url:/) {
+                line = "crowdsec_lapi_url: http://crowdsec:8080/"
+                saw_url = 1
+            } else if (line ~ /^[[:space:]]*#?[[:space:]]*crowdsec_lapi_key:/) {
+                line = "crowdsec_lapi_key: ${CROWDSEC_LAPI_KEY}"
+                saw_key = 1
+            } else if (line ~ /^[[:space:]]*#?[[:space:]]*log_mode:/) {
+                line = "log_mode: stdout"
+                saw_log = 1
+            }
+            print line
+        }
+        END {
+            if (!saw_url) print "crowdsec_lapi_url: http://crowdsec:8080/"
+            if (!saw_key) print "crowdsec_lapi_key: ${CROWDSEC_LAPI_KEY}"
+            if (!saw_log) print "log_mode: stdout"
+        }
+    ' "$tmp_raw_yaml" > "$tmp_yaml"
+
+    write_dmfl_file "$BOUNCER_YAML" 0640 "$tmp_yaml"
+    rm -f "$tmp_cs" "$tmp_be" "$tmp_raw_yaml" "$tmp_yaml"
+    trap - EXIT
+    echo "Wrote $CROWDSEC_ENV, $BOUNCER_ENV, and $BOUNCER_YAML"
+fi
+
+if systemctl --machine=dmfl@.host --user daemon-reload >/dev/null 2>&1; then
+    systemctl --machine=dmfl@.host --user start dmfl-network.service >/dev/null 2>&1 || true
+    for svc in nginx.service cloudflared.service crowdsec.service crowdsec-cloudflare-bouncer.service; do
+        systemctl --machine=dmfl@.host --user start "$svc" >/dev/null 2>&1 || true
+    done
+    echo "Reloaded dmfl user systemd units and started eligible services."
+else
+    echo "Note: dmfl user systemd instance is not running yet; reboot or enable linger to start services."
+fi
+
+echo ""
+echo "Next steps:"
+if [ ! -e "$SITES_DIR" ] || ! find "$SITES_DIR" -maxdepth 1 -name '*.conf' -print -quit 2>/dev/null | grep -q .; then
+    echo "  1. Add at least one vhost config in $SITES_DIR/*.conf"
+    echo "     (sample: /usr/share/dmfl/nginx/example-site.conf.sample)"
+    echo "  2. Point your Cloudflare Tunnel public hostname to http://nginx:8080"
+    echo "  3. Start nginx: systemctl --machine=dmfl@.host --user start nginx.service"
+else
+    echo "  Check service status: systemctl --machine=dmfl@.host --user status nginx cloudflared crowdsec crowdsec-cloudflare-bouncer"
+fi

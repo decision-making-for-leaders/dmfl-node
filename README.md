@@ -288,6 +288,42 @@ If a new UKI fails to reach `boot-complete.target` before its 3 boot tries expir
 
 ---
 
+## DMFL Ingress Stack (Rootless Podman)
+
+The `dmfl` service user runs a rootless Podman stack (`cloudflared` → `nginx` → `crowdsec` + `crowdsec-cloudflare-bouncer`) with zero inbound HTTP/HTTPS ports exposed on the host:
+
+- **Tier 2 (image-shipped, A/B-versioned):**
+  - Quadlet definitions in `mkosi.extra/usr/share/dmfl/quadlets/` (`dmfl.network`, `nginx.container`, `cloudflared.container`, `crowdsec.container`, `crowdsec-cloudflare-bouncer.container`), linked into `/var/lib/dmfl/.config/containers/systemd/` with user lingering enabled via `55-dmfl-users.conf`.
+  - Base nginx config (`mkosi.extra/usr/share/dmfl/nginx/nginx.conf`, restoring visitor IPs from `CF-Connecting-IP` on `10.89.10.0/24`) and sample vhost (`example-site.conf.sample`).
+  - CrowdSec nginx log acquisition config (`mkosi.extra/usr/share/dmfl/crowdsec/acquis.d/nginx.yaml`).
+  - Declarative `dmfl` subordinate ID ranges in `mkosi.extra/etc/subuid` and `mkosi.extra/etc/subgid`.
+- **Tier 1 (host-persistent on LUKS `/var`):**
+  - Secrets in `/var/lib/dmfl/secrets/` (`cloudflared.env`, `crowdsec.env`, `crowdsec-bouncer.env`)
+  - Nginx vhosts in `/var/lib/dmfl/nginx/sites.d/*.conf` and logs in `/var/lib/dmfl/nginx/logs/`
+  - CrowdSec state in `/var/lib/dmfl/crowdsec/{config,data,bouncer}/`
+
+### Provisioning & Operations
+
+1. Provision the Cloudflare Tunnel and bouncer secrets (units stay inert via `Condition*=` until provisioned):
+
+   ```bash
+   sudo /usr/libexec/dmfl-ingress-provision \
+     --tunnel-token "<CLOUDFLARE_TUNNEL_TOKEN>" \
+     --cf-api-token "<CLOUDFLARE_API_TOKEN>"
+   ```
+
+2. Add at least one vhost config in `/var/lib/dmfl/nginx/sites.d/` (based on `/usr/share/dmfl/nginx/example-site.conf.sample`) listening on `8080`, and point your Cloudflare Tunnel public hostname to `http://nginx:8080`.
+
+3. Inspect or manage the user services:
+
+   ```bash
+   sudo systemctl --machine=dmfl@.host --user status \
+     nginx cloudflared crowdsec crowdsec-cloudflare-bouncer
+   sudo systemctl --machine=dmfl@.host --user restart nginx
+   ```
+
+---
+
 ## CI/CD Workflows
 
 - **Verify (`ci.yml`):** Runs on pull requests and manual dispatch:

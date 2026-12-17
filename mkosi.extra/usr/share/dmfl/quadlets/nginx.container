@@ -1,0 +1,21 @@
+[Unit]
+Description=DMFL Nginx Reverse Proxy
+After=network-online.target dmfl-network.service
+Wants=network-online.target
+ConditionDirectoryNotEmpty=/var/lib/dmfl/nginx/sites.d
+
+[Container]
+Image=docker.io/library/nginx:alpine
+ContainerName=nginx
+Network=dmfl.network
+Volume=/usr/share/dmfl/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+Volume=/var/lib/dmfl/nginx/sites.d:/etc/nginx/sites.d:ro,z
+Volume=/var/lib/dmfl/nginx/logs:/var/log/nginx:z
+AutoUpdate=registry
+
+[Service]
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
