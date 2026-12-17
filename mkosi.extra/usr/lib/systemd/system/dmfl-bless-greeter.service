@@ -6,6 +6,7 @@ After=systemd-bless-boot.service iota-boot-health.service boot-complete.target
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/libexec/dmfl-bless-greeter
+ExecStartPost=-/usr/libexec/dmfl-sysupdate-status
 
 [Install]
 WantedBy=multi-user.target

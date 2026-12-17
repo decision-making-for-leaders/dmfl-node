@@ -1,0 +1,48 @@
+#!/bin/sh
+# Check whether systemd-sysupdate has a newer OS slot staged than booted and
+# update /run/dmfl/reboot-required plus MOTD/issue drop-ins.
+set -eu
+
+write_file_atomic() {
+    target_path=$1
+    content=$2
+    target_dir=${target_path%/*}
+    mkdir -p "$target_dir"
+    tmp=$(mktemp "${target_dir}/.tmp.XXXXXX")
+    printf '%s\n' "$content" > "$tmp"
+    chmod 0644 "$tmp"
+    mv "$tmp" "$target_path"
+}
+
+pending_out=""
+pending_rc=1
+if [ -x /usr/lib/systemd/systemd-sysupdate ]; then
+    if pending_out=$(/usr/lib/systemd/systemd-sysupdate pending 2>/dev/null); then
+        pending_rc=0
+    else
+        pending_rc=$?
+    fi
+fi
+
+if [ "$pending_rc" -eq 0 ]; then
+    pending_ver=$(printf '%s\n' "$pending_out" | awk 'NF { sub(/^[[:space:]]+/, ""); sub(/[[:space:]]+$/, ""); print; exit }')
+    if [ -n "$pending_ver" ]; then
+        status="yes ($pending_ver)"
+        notice_detail=" ($pending_ver)"
+    else
+        status="yes"
+        notice_detail=""
+    fi
+
+    line=$(printf '\033[0;38:2:252:186:3;1;49m▒\033[0m \033[33mSystem update staged%s — reboot required (systemctl reboot)\033[0m' "$notice_detail")
+    write_file_atomic /run/dmfl/reboot-required "$status"
+    write_file_atomic /run/motd.d/60-sysupdate-reboot "$line"
+    write_file_atomic /run/issue.d/60-sysupdate-reboot.issue "$line"
+else
+    write_file_atomic /run/dmfl/reboot-required "no"
+    rm -f /run/motd.d/60-sysupdate-reboot /run/issue.d/60-sysupdate-reboot.issue
+fi
+
+if command -v agetty >/dev/null 2>&1; then
+    agetty --reload 2>/dev/null || true
+fi

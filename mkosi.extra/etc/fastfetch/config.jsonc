@@ -15,8 +15,15 @@
     "localip",
     {
       "type": "command",
+      "shell": "/bin/sh",
       "key": "Boot Bless",
       "text": "cat /run/dmfl/bless-status 2>/dev/null || (/usr/lib/systemd/systemd-bless-boot status 2>/dev/null | head -n 1) || echo disabled"
+    },
+    {
+      "type": "command",
+      "shell": "/bin/sh",
+      "key": "Reboot Needed",
+      "text": "cat /run/dmfl/reboot-required 2>/dev/null || echo no"
     },
     "break",
     "colors"
