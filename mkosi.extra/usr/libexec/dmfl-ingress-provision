@@ -12,9 +12,9 @@ CLOUDFLARED_ENV="$SECRETS_DIR/cloudflared.env"
 CROWDSEC_ENV="$SECRETS_DIR/crowdsec.env"
 BOUNCER_ENV="$SECRETS_DIR/crowdsec-bouncer.env"
 BOUNCER_DIR=/var/lib/dmfl/crowdsec/bouncer
-BOUNCER_YAML="$BOUNCER_DIR/crowdsec-cloudflare-bouncer.yaml"
+BOUNCER_YAML="$BOUNCER_DIR/crowdsec-cloudflare-worker-bouncer.yaml"
 SITES_DIR=/var/lib/dmfl/nginx/sites.d
-BOUNCER_IMAGE=docker.io/crowdsecurity/cloudflare-bouncer:latest
+BOUNCER_IMAGE=docker.io/crowdsecurity/cloudflare-worker-bouncer:latest
 
 usage() {
     cat >&2 <<EOF
@@ -135,7 +135,17 @@ if [ -n "$cf_api_token" ]; then
     write_dmfl_file "$BOUNCER_ENV" 0600 "$tmp_be"
 
     echo "Generating Cloudflare bouncer configuration via $BOUNCER_IMAGE..."
-    runuser -u dmfl -- podman run --rm "$BOUNCER_IMAGE" -g "$cf_api_token" > "$tmp_raw_yaml"
+    if systemctl --machine=dmfl@.host --user daemon-reload >/dev/null 2>&1; then
+        systemd-run --machine=dmfl@.host --user --pipe --wait --collect --quiet \
+            podman run --rm "$BOUNCER_IMAGE" -g "$cf_api_token" > "$tmp_raw_yaml"
+    else
+        dmfl_uid=$(id -u dmfl)
+        runuser -u dmfl -- env -i \
+            PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin \
+            HOME=/var/lib/dmfl \
+            XDG_RUNTIME_DIR="/run/user/$dmfl_uid" \
+            podman run --rm "$BOUNCER_IMAGE" -g "$cf_api_token" > "$tmp_raw_yaml"
+    fi
 
     CF_TOKEN="$cf_api_token" awk '
         BEGIN {

@@ -9,6 +9,17 @@ set -euo pipefail
     rm -f iota_state.mod
 )
 
+# Ensure container-selinux's container policy module is loaded (RPM %post can be
+# skipped or ordered before selinux-policy-targeted during mkosi image builds).
+if [ -f /usr/share/selinux/packages/container.pp.bz2 ]; then
+    semodule -n -s targeted -X 200 -i /usr/share/selinux/packages/container.pp.bz2
+elif [ -f /usr/share/selinux/packages/container.pp ]; then
+    semodule -n -s targeted -X 200 -i /usr/share/selinux/packages/container.pp
+else
+    echo "ERROR: container-selinux policy package not found in /usr/share/selinux/packages/" >&2
+    exit 1
+fi
+
 if ! grep -Eq '^[[:space:]]*/var/home[[:space:]]+/home([[:space:]]|$)' \
     /etc/selinux/targeted/contexts/files/file_contexts.subs_dist \
     /etc/selinux/targeted/contexts/files/file_contexts.subs 2>/dev/null; then
