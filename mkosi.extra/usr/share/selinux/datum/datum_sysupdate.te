@@ -1,4 +1,4 @@
-module iota_sysupdate 1.0;
+module datum_sysupdate 1.0;
 
 require {
     type init_t;

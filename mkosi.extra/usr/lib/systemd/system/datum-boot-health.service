@@ -1,7 +1,7 @@
 [Unit]
-Description=Verify Iota control path before blessing boot
+Description=Verify Datum control path before blessing boot
 DefaultDependencies=no
-After=network-online.target sshd.socket firewalld.service systemd-networkd.service iota-site-apply.service
+After=network-online.target sshd.socket firewalld.service systemd-networkd.service datum-site-apply.service
 Wants=network-online.target
 Before=boot-complete.target
 Conflicts=shutdown.target
@@ -11,7 +11,7 @@ Before=shutdown.target
 Type=oneshot
 RemainAfterExit=yes
 TimeoutStartSec=120s
-ExecStart=/usr/libexec/iota-boot-health
+ExecStart=/usr/libexec/datum-boot-health
 
 [Install]
 RequiredBy=boot-complete.target

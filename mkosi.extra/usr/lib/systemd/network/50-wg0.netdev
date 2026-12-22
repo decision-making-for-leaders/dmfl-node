@@ -9,7 +9,7 @@
 #   /etc/credstore.encrypted/network.wireguard.private.wg0
 # (persisted on /var via the /etc overlay). systemd-networkd.service already
 # ships ImportCredential=network.wireguard.*, so no unit drop-in is needed.
-# Provision a host with: /usr/libexec/iota-wg-provision <address>/<prefix>
+# Provision a host with: /usr/libexec/datum-wg-provision <address>/<prefix>
 #
 # Hosts without that credential never create wg0 (see [Match] below), so this
 # file is inert until a host has been provisioned.
@@ -20,7 +20,7 @@ Credential=network.wireguard.private.wg0
 [NetDev]
 Name=wg0
 Kind=wireguard
-Description=Iota WireGuard mesh
+Description=Datum WireGuard mesh
 
 [WireGuard]
 PrivateKey=@network.wireguard.private.wg0
@@ -29,7 +29,7 @@ ListenPort=51820
 # One [WireGuardPeer] section per node. It is safe to list *every* node here,
 # including the local one: the kernel silently ignores a peer whose public key
 # matches the interface's own key, so the same full-mesh list works on all
-# hosts. Get a node's public key from the output of iota-wg-provision.
+# hosts. Get a node's public key from the output of datum-wg-provision.
 #
 #[WireGuardPeer]
 #PublicKey=<node-a public key>

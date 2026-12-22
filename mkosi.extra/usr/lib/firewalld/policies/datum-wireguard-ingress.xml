@@ -6,7 +6,7 @@
   where wg0 is not provisioned (nothing listens on the port).
 -->
 <policy target="CONTINUE" priority="-100">
-  <short>Iota WireGuard ingress</short>
+  <short>Datum WireGuard ingress</short>
   <description>Allow WireGuard (51820/udp) to reach the host.</description>
   <ingress-zone name="ANY"/>
   <egress-zone name="HOST"/>

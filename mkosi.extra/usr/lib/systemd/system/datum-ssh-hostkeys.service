@@ -1,5 +1,5 @@
 [Unit]
-Description=Ensure persistent Iota SSH host key exists on /var
+Description=Ensure persistent Datum SSH host key exists on /var
 DefaultDependencies=no
 After=local-fs.target
 Before=sshd.socket sshd.service shutdown.target
@@ -8,7 +8,7 @@ Conflicts=shutdown.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/libexec/iota-ssh-hostkeys
+ExecStart=/usr/libexec/datum-ssh-hostkeys
 
 [Install]
 WantedBy=sshd.socket multi-user.target

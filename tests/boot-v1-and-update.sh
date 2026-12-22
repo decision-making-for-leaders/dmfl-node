@@ -149,12 +149,12 @@ ssh_guest 'echo "ephemeral-from-1.0.0" > /etc/ephemeral-etc-test'
 
 # 3b. WireGuard: image-baked wg0 is inert without a credential, then comes up
 #     after per-host provisioning (secret on /var/lib/credstore.encrypted,
-#     address managed under /var/lib/iota/site/).
+#     address managed under /var/lib/datum/site/).
 ssh_guest '! ip link show wg0 >/dev/null 2>&1'
-ssh_guest '/usr/libexec/iota-wg-provision 10.100.0.10/24'
+ssh_guest '/usr/libexec/datum-wg-provision 10.100.0.10/24'
 wait_wg0 10.100.0.10/24
 ssh_guest 'wg show wg0 public-key' | tee /tmp/wg0-pubkey-v100.txt
-ssh_guest '/usr/libexec/iota-site status | grep -qx "current: gens/1"'
+ssh_guest '/usr/libexec/datum-site status | grep -qx "current: gens/1"'
 
 # Record how the ESP is mounted on the running v1.0.0 system (useful for debugging UUID mismatches)
 ssh_guest 'findmnt /efi; blkid | grep -i vfat; cat /etc/fstab 2>/dev/null || true' | tee /tmp/guest-esp-v100.txt

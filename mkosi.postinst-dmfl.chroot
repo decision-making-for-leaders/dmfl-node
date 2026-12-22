@@ -2,11 +2,11 @@
 set -euo pipefail
 
 (
-    cd /usr/share/selinux/iota
-    checkmodule -M -m -o iota_state.mod iota_state.te
-    semodule_package -o iota_state.pp -m iota_state.mod -f iota_state.fc
-    semodule -n -i iota_state.pp
-    rm -f iota_state.mod
+    cd /usr/share/selinux/datum
+    checkmodule -M -m -o datum_state.mod datum_state.te
+    semodule_package -o datum_state.pp -m datum_state.mod -f datum_state.fc
+    semodule -n -i datum_state.pp
+    rm -f datum_state.mod
 )
 
 # Ensure container-selinux's container policy module is loaded (RPM %post can be
@@ -33,7 +33,7 @@ if [ -f /etc/ssh/sshd_config ]; then
 fi
 
 
-# Wire systemd-homed into PAM and NSS (iota/mkosi.postinst.chroot already moved /etc/pam.d -> /usr/lib/pam.d).
+# Wire systemd-homed into PAM and NSS (datum/mkosi.postinst.chroot already moved /etc/pam.d -> /usr/lib/pam.d).
 if [ ! -x /usr/lib/systemd/systemd-homed ]; then
     echo "ERROR: /usr/lib/systemd/systemd-homed is missing; systemd must be built with -Dhomed=enabled" >&2
     exit 1

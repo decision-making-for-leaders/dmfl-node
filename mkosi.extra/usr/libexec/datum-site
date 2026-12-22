@@ -1,25 +1,25 @@
 #!/bin/sh
-# Manage Tier 3 per-host site data generations (/var/lib/iota/site).
+# Manage Tier 3 per-host site data generations (/var/lib/datum/site).
 #
-#   iota-site stage [--wg-address <addr/prefix>] [--hostname <name>]
+#   datum-site stage [--wg-address <addr/prefix>] [--hostname <name>]
 #                   [--tries <N>] [--no-validate] [--force]
-#   iota-site commit
-#   iota-site rollback
-#   iota-site status
+#   datum-site commit
+#   datum-site rollback
+#   datum-site status
 set -eu
 
-SITE_DIR=/var/lib/iota/site
+SITE_DIR=/var/lib/datum/site
 GENS_DIR="$SITE_DIR/gens"
-RUN_DIR=/run/iota-site
+RUN_DIR=/run/datum-site
 WG_DROPIN=/etc/systemd/network/50-wg0.network.d/10-address.conf
 
 usage() {
     cat >&2 <<'EOF'
 Usage:
-  iota-site stage [--wg-address <addr/prefix>] [--hostname <name>] [--tries <N>] [--no-validate] [--force]
-  iota-site commit
-  iota-site rollback
-  iota-site status
+  datum-site stage [--wg-address <addr/prefix>] [--hostname <name>] [--tries <N>] [--no-validate] [--force]
+  datum-site commit
+  datum-site rollback
+  datum-site status
 EOF
     exit 2
 }
@@ -189,7 +189,7 @@ cmd_stage() {
     fi
 
     if [ -n "$wg_addr" ]; then
-        printf '# Written by iota-site. Per-host wg0 address.\n[Network]\nAddress=%s\n' \
+        printf '# Written by datum-site. Per-host wg0 address.\n[Network]\nAddress=%s\n' \
             "$wg_addr" > "$next_dir/wg0-address.conf"
         chmod 0644 "$next_dir/wg0-address.conf"
     fi
@@ -239,7 +239,7 @@ cmd_rollback() {
     sync
 
     rm -f "$WG_DROPIN"
-    /usr/libexec/iota-site-apply
+    /usr/libexec/datum-site-apply
     systemctl restart systemd-networkd.service
     echo "Rolled back pending site generation to current."
 }

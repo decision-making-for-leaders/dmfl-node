@@ -82,7 +82,7 @@ if ! verify_bless_boot; then
 fi
 
 # Phase 2: Bad site data (invalid tunnel address) in a pending generation falls back to current
-ssh_guest '/usr/libexec/iota-site stage --wg-address 10.100.0.999/24 --tries 1 --no-validate'
+ssh_guest '/usr/libexec/datum-site stage --wg-address 10.100.0.999/24 --tries 1 --no-validate'
 echo "Rebooting into bad pending site generation to verify automatic fallback to current..."
 LINE=$(wc -l < /tmp/serial-boot2.log)
 echo "=== CI: Phase 2 bad site data reboot ===" >> /tmp/serial-boot2.log
@@ -96,7 +96,7 @@ if [ "${SSH_VAR_LUKS:-false}" = "true" ]; then
   echo "Unlocking /var via initrd SSH for bad site config trial..."
   unlock_var_ssh 45 /tmp/serial-boot2.log "$LUKS_PASSPHRASE"
 fi
-wait_for_serial_pattern /tmp/serial-boot2.log "$LINE" 'iota-boot-health: FAIL on pending site config' 120
+wait_for_serial_pattern /tmp/serial-boot2.log "$LINE" 'datum-boot-health: FAIL on pending site config' 120
 LINE=$(wc -l < /tmp/serial-boot2.log)
 wait_for_serial_pattern /tmp/serial-boot2.log "$LINE" 'Linux version' 45
 LINE=$(wc -l < /tmp/serial-boot2.log)
@@ -114,7 +114,7 @@ test "$(ssh_guest '. /usr/lib/os-release && echo $IMAGE_VERSION')" = "1.0.1"
 wait_boot_health
 ssh_guest '
   set -euo pipefail
-  status=$(/usr/libexec/iota-site status)
+  status=$(/usr/libexec/datum-site status)
   echo "$status"
   echo "$status" | grep -qx "current: gens/1"
   echo "$status" | grep -qx "pending: (none)"
@@ -145,7 +145,7 @@ for try in 1 2 3; do
     echo "Unlocking /var via initrd SSH for doomed v1.0.2 try $try..."
     unlock_var_ssh 45 /tmp/serial-boot2.log "$LUKS_PASSPHRASE"
   fi
-  wait_for_serial_pattern /tmp/serial-boot2.log "$LINE" 'iota-boot-health: FAIL on unblessed OS slot' 120
+  wait_for_serial_pattern /tmp/serial-boot2.log "$LINE" 'datum-boot-health: FAIL on unblessed OS slot' 120
   LINE=$(wc -l < /tmp/serial-boot2.log)
   wait_for_serial_pattern /tmp/serial-boot2.log "$LINE" 'Linux version' 45
   LINE=$(wc -l < /tmp/serial-boot2.log)

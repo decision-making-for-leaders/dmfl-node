@@ -1,6 +1,6 @@
 [Unit]
 Description=Write systemd-bless-boot status to login greeter
-After=systemd-bless-boot.service iota-boot-health.service boot-complete.target
+After=systemd-bless-boot.service datum-boot-health.service boot-complete.target
 
 [Service]
 Type=oneshot

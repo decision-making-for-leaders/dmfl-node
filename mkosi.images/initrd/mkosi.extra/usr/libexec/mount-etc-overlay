@@ -2,13 +2,13 @@
 set -eu
 
 if mountpoint -q /sysroot/var; then
-    mkdir -p /sysroot/var/lib/iota /sysroot/var/lib/iota/site/gens \
+    mkdir -p /sysroot/var/lib/datum /sysroot/var/lib/datum/site/gens \
         /sysroot/var/lib/credstore.encrypted /sysroot/var/lib/ssh
     chmod 0700 /sysroot/var/lib/credstore.encrypted /sysroot/var/lib/ssh
 
-    if [ ! -s /sysroot/var/lib/iota/machine-id ] && [ -r /proc/sys/kernel/random/uuid ]; then
-        tr -d '-' < /proc/sys/kernel/random/uuid > /sysroot/var/lib/iota/machine-id
-        chmod 0444 /sysroot/var/lib/iota/machine-id
+    if [ ! -s /sysroot/var/lib/datum/machine-id ] && [ -r /proc/sys/kernel/random/uuid ]; then
+        tr -d '-' < /proc/sys/kernel/random/uuid > /sysroot/var/lib/datum/machine-id
+        chmod 0444 /sysroot/var/lib/datum/machine-id
     fi
 
     if [ ! -e /sysroot/var/.selinux-labeled ] \
@@ -24,7 +24,7 @@ if mountpoint -q /sysroot/var; then
         && [ -f /sysroot/etc/selinux/targeted/contexts/files/file_contexts ]; then
         chroot /sysroot /usr/sbin/setfiles -m -F \
             /etc/selinux/targeted/contexts/files/file_contexts \
-            /var/lib/iota /var/lib/credstore.encrypted /var/lib/ssh || true
+            /var/lib/datum /var/lib/credstore.encrypted /var/lib/ssh || true
         if [ -d /sysroot/var/roothome/.ssh ]; then
             chroot /sysroot /usr/sbin/setfiles -m -F \
                 /etc/selinux/targeted/contexts/files/file_contexts \
@@ -49,8 +49,8 @@ if mountpoint -q /sysroot/var; then
     mkdir -p /sysroot/etc/credstore.encrypted
     mount --bind /sysroot/var/lib/credstore.encrypted /sysroot/etc/credstore.encrypted
 
-    if [ -s /sysroot/var/lib/iota/machine-id ]; then
+    if [ -s /sysroot/var/lib/datum/machine-id ]; then
         [ -e /sysroot/etc/machine-id ] || : > /sysroot/etc/machine-id
-        mount --bind /sysroot/var/lib/iota/machine-id /sysroot/etc/machine-id
+        mount --bind /sysroot/var/lib/datum/machine-id /sysroot/etc/machine-id
     fi
 fi

@@ -1,6 +1,6 @@
-enable iota-ssh-hostkeys.service
-enable iota-site-apply.service
-enable iota-boot-health.service
+enable datum-ssh-hostkeys.service
+enable datum-site-apply.service
+enable datum-boot-health.service
 enable dmfl-bless-greeter.service
 enable systemd-sysupdate.timer
 enable systemd-homed.service

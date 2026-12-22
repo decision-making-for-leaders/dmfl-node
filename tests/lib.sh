@@ -128,12 +128,12 @@ capture_guest_diagnostics() {
     getenforce || true
     ausearch -m avc -ts boot 2>/dev/null || grep -i avc /var/log/audit/audit.log 2>/dev/null || journalctl -b | grep -i avc || true
     echo "==== SELinux labels (/var, /etc, /run) ===="
-    ls -ldZ /var /var/lib/iota /var/lib/ssh /var/lib/credstore.encrypted /etc /run /run/.etc-overlay /run/dbus 2>/dev/null || true
+    ls -ldZ /var /var/lib/datum /var/lib/ssh /var/lib/credstore.encrypted /etc /run /run/.etc-overlay /run/dbus 2>/dev/null || true
     echo "==== volatile /etc upperdir diff ===="
     find /run/.etc-overlay/upper -maxdepth 4 -ls 2>/dev/null || true
-    echo "==== iota site & health status ===="
-    /usr/libexec/iota-site status 2>/dev/null || true
-    systemctl status iota-boot-health.service iota-site-apply.service iota-ssh-hostkeys.service --no-pager -l || true
+    echo "==== datum site & health status ===="
+    /usr/libexec/datum-site status 2>/dev/null || true
+    systemctl status datum-boot-health.service datum-site-apply.service datum-ssh-hostkeys.service --no-pager -l || true
     echo "==== journalctl -b -p err ===="
     journalctl -b -p err -n 200 --no-pager || true
   ' > "$out" 2>&1 || true
@@ -224,23 +224,23 @@ EOF
 }
 
 # wait_boot_health
-# Waits for iota-boot-health.service to finish activating and succeed.
+# Waits for datum-boot-health.service to finish activating and succeed.
 wait_boot_health() {
   ssh_guest '
     set -euo pipefail
     for _ in $(seq 1 45); do
-      state=$(systemctl is-active iota-boot-health.service || true)
+      state=$(systemctl is-active datum-boot-health.service || true)
       case "$state" in
         active) exit 0 ;;
         failed)
-          systemctl status iota-boot-health.service --no-pager -l || true
-          journalctl -b -u iota-boot-health.service --no-pager || true
+          systemctl status datum-boot-health.service --no-pager -l || true
+          journalctl -b -u datum-boot-health.service --no-pager || true
           exit 1
           ;;
       esac
       sleep 1
     done
-    systemctl status iota-boot-health.service --no-pager -l || true
+    systemctl status datum-boot-health.service --no-pager -l || true
     exit 1
   '
 }

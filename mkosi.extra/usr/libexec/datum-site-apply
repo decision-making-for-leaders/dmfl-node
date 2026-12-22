@@ -3,8 +3,8 @@
 # Runs before systemd-networkd.service and systemd-hostnamed.service.
 set -eu
 
-SITE_DIR=/var/lib/iota/site
-RUN_DIR=/run/iota-site
+SITE_DIR=/var/lib/datum/site
+RUN_DIR=/run/datum-site
 WG_DROPIN_DIR=/etc/systemd/network/50-wg0.network.d
 WG_DROPIN="$WG_DROPIN_DIR/10-address.conf"
 

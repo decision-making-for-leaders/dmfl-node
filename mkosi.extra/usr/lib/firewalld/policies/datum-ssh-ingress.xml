@@ -5,7 +5,7 @@
   packaged public zone nor needs per-host /etc changes.
 -->
 <policy target="CONTINUE" priority="-100">
-  <short>Iota SSH ingress</short>
+  <short>Datum SSH ingress</short>
   <description>Allow SSH (2222/tcp) to reach the host.</description>
   <ingress-zone name="ANY"/>
   <egress-zone name="HOST"/>

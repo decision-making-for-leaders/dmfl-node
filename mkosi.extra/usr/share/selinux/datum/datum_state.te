@@ -1,4 +1,4 @@
-module iota_state 1.0;
+module datum_state 1.0;
 
 require {
     type init_t;

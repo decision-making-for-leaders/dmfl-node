@@ -1,5 +1,5 @@
 [Unit]
-Description=Apply active or pending Iota site configuration
+Description=Apply active or pending Datum site configuration
 DefaultDependencies=no
 After=local-fs.target
 Before=systemd-networkd.service systemd-hostnamed.service network-pre.target sysinit.target
@@ -9,7 +9,7 @@ Before=shutdown.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/libexec/iota-site-apply
+ExecStart=/usr/libexec/datum-site-apply
 
 [Install]
 WantedBy=sysinit.target
